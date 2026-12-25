@@ -4,486 +4,505 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#000000">
-  <title>Central Bank Gold Tracker</title>
-  <meta name="description" content="Reported central bank gold holdings from the IMF, updated daily: who is buying, how fast, and how much of the world's reserves are now gold.">
+  <meta name="theme-color" content="#0e2c50">
+  <title>Central Bank Gold</title>
+  <meta name="description" content="How much gold central banks report buying, how far that is from your line, who it rests on and what the filings miss. IMF data, checked daily.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
   <link rel="stylesheet" href="assets/style.css">
   <script src="assets/app.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="app-header">
-    <div class="bar">
-      <a class="brand" href="#top" aria-label="Central bank gold, back to top">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-text">
-          <span class="brand-title">Central Bank Gold</span>
-          <span class="brand-tag">Official reserves · IMF IRFCL · daily</span>
-        </span>
-      </a>
-      <!-- One tab per group of cards (six fit a laptop). The row still scrolls sideways on a narrow
-           window; scrollSpy() in app.js drives the arrows, the edge fades and the mouse wheel. -->
-      <div class="tabs-wrap" id="tabs-wrap">
-        <button type="button" class="tabs-arrow prev" data-dir="-1" aria-hidden="true" tabindex="-1">&#8249;</button>
-        <nav class="tabs" aria-label="Sections">
-          <a href="#overview">Overview</a>
-          <a href="#buying">Who</a>
-          <a href="#holders">Holders</a>
-          <a href="#history">History</a>
-          <a href="#context">Context</a>
-          <a href="#data">Data</a>
-        </nav>
-        <button type="button" class="tabs-arrow next" data-dir="1" aria-hidden="true" tabindex="-1">&#8250;</button>
-      </div>
-      <!-- The daily job's health in one chip: green while it runs every day, red when a run failed
-           or never started (that sends no email). Filled by renderHealth() in app.js. -->
-      <a class="health" id="health" href="#quality" hidden><i aria-hidden="true"></i><span class="health-long" id="health-long"></span><span class="health-short" id="health-short"></span></a>
-      <!-- Every card in one place, by group. On a phone the tab row is hidden and this button names
-           the card in view instead. Native popover: Escape and a click outside close it. -->
-      <button type="button" class="menu-btn" id="sections-btn" popovertarget="sections-menu" aria-expanded="false" aria-label="All sections">
-        <span class="menu-current" id="menu-current">Overview</span>
-        <span class="menu-word">Sections</span>
-        <svg class="menu-chev" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <div class="menu" id="sections-menu" popover aria-label="All sections">
-        <div class="menu-group">
-          <h3>Overview</h3>
-          <a href="#gauge">Overview<small>12-month total, your trigger, who it rests on</small></a>
-          <a href="#trend">Trend<small>Rolling 12-month net buying since 2000</small></a>
-        </div>
-        <div class="menu-group">
-          <h3>Who</h3>
-          <a href="#who">Who<small>Biggest buyers and sellers, 12 months</small></a>
-          <a href="#breadth">Breadth<small>Holders adding vs cutting, top two's share</small></a>
-          <a href="#momentum">Momentum<small>Streaks, who started, who stopped</small></a>
-          <a href="#groups">Groups<small>Emerging vs advanced economies</small></a>
-        </div>
-        <div class="menu-group">
-          <h3>Holders</h3>
-          <a href="#board">Top 15<small>Largest reported holdings</small></a>
-          <a href="#country">One holder<small>Rank, streak, biggest months</small></a>
-          <a href="#compare">Compare<small>Up to three holders side by side</small></a>
-        </div>
-        <div class="menu-group">
-          <h3>History</h3>
-          <a href="#months">Months<small>The last 36 months, seasonality</small></a>
-          <a href="#years">Years<small>Net change per calendar year</small></a>
-          <a href="#unreported">Unreported<small>WGC's estimate vs what is reported</small></a>
-          <a href="#journal">Journal<small>Your trigger and decision notes</small></a>
-        </div>
-        <div class="menu-group">
-          <h3>Context</h3>
-          <a href="#reserves">Reserves<small>Gold's share of total reserves</small></a>
-          <a href="#dollar">Dollar<small>Treasuries, reserve currencies</small></a>
-          <a href="#supply">Supply<small>Mine production vs reported buying</small></a>
-          <a href="#funds">Funds<small>GLD holdings, COMEX futures</small></a>
-        </div>
-        <div class="menu-group">
-          <h3>Data</h3>
-          <a href="#updates">Updates<small>What changed in the IMF data</small></a>
-          <a href="#quality">Quality<small>Daily checks, revisions, who is late</small></a>
-          <a href="#method">Method<small>How the numbers are made, sources</small></a>
-        </div>
-      </div>
+  <!-- Six sections, six links: they fit a phone, so there is no menu. scrollSpy() in app.js marks
+       the one in view. On a phone the brand row scrolls away and the links stay. -->
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="#overview"><svg width="30" height="18" viewBox="0 0 30 18" aria-hidden="true"><path d="M0 18L4 0h22l4 18z"/></svg>Central Bank Gold</a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#overview">Level</a>
+        <a href="#history">History</a>
+        <a href="#buying">Who</a>
+        <a href="#unreported">Unfiled</a>
+        <a href="#context">Context</a>
+        <a href="#data">Record</a>
+      </nav>
+      <!-- The daily job's health: a tick while it runs every day, a cross and the reason when a run
+           failed or never started (that sends no email). Filled by renderHealth() in app.js. -->
+      <a class="health" id="health" href="#check" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path class="ok" d="M1.5 7.5l3.6 3.7L12.5 3"/><path class="no" d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg><span id="health-text"></span></a>
     </div>
   </header>
 
-  <div class="wrap" id="top">
-    <p class="status" id="status" role="status">Loading data…</p>
-    <noscript><p class="status">This page needs JavaScript to draw its charts. The data itself is in <a href="data/gold_tonnes.json">data/gold_tonnes.json</a> and <a href="data/reserves_usd.json">data/reserves_usd.json</a>.</p></noscript>
+  <p class="wrap status" id="status" role="status">Loading data…</p>
+  <noscript><p class="wrap status">This page needs JavaScript to draw its charts. The data itself is in <a href="data/gold_tonnes.json">data/gold_tonnes.json</a> and <a href="data/reserves_usd.json">data/reserves_usd.json</a>.</p></noscript>
 
-    <!-- Space follows importance. Each .group is a 12-column grid; c4…c12 are a card's columns on a
-         wide screen (style.css), and every card is full width on a phone. Order = reading order:
-         the answer, then how much to trust it, then detail, then folded context and reference. -->
-    <main id="main">
-      <div class="group" id="overview">
-        <section class="card c4 gauge" id="gauge" aria-labelledby="gauge-h">
-          <div id="hero"></div>
-          <div class="kpis" id="kpis"></div>
-          <p class="latest" id="latest"></p>
-          <p class="caveat"><span class="tag">Reported only</span> <span id="caveat-text">Much central bank buying never appears in the IMF filings read here, so the true total is larger, and it can move the other way.</span></p>
-        </section>
-
-        <section class="card c8" id="trend" aria-labelledby="trend-h">
-          <div class="panel-head">
-            <h2 id="trend-h">Rolling 12-month net buying</h2>
-            <div class="seg" id="trend-range" role="group" aria-label="Time range">
-              <button type="button" data-v="0" aria-pressed="true">All</button>
-              <button type="button" data-v="10" aria-pressed="false">10Y</button>
-              <button type="button" data-v="5" aria-pressed="false">5Y</button>
-            </div>
-          </div>
-          <p class="legend" id="trend-legend"></p>
-          <div class="chart" id="chart-rolling"></div>
-          <div id="trend-price">
-            <p class="chart-label">Gold price, US$/oz, implied by the IMF data (same months, its own scale)</p>
-            <div class="chart" id="chart-trend-price"></div>
-          </div>
-          <ol class="marks-key" id="marks-key"></ol>
-          <div id="table-rolling"></div>
-        </section>
+  <!-- Space follows importance: the level against the owner's line fills the first screen, then the
+       history, who it rests on, what the filings miss. Everything else is a closed tile: a heading
+       and one line, the full section on a click. The empty spans keep older #links working. -->
+  <main id="main" hidden>
+    <section class="band" id="overview" tabindex="-1" aria-labelledby="verdict">
+      <div class="wrap level">
+        <div class="level-say" id="gauge">
+          <p class="lead" id="level-label"></p>
+          <p class="big" id="level-num"></p>
+          <h1 id="verdict"></h1>
+          <div class="seg" id="basis" role="group" aria-label="Which holders to count"><button type="button" data-v="x" aria-pressed="true">Without Turkey</button><button type="button" data-v="v" aria-pressed="false">All holders</button></div>
+          <p class="small" id="basis-note"></p>
+        </div>
+        <div class="level-show">
+          <div class="chart" id="chart-stack"></div>
+          <p class="small">One ingot is one tonne.</p>
+          <div id="wider"></div>
+        </div>
+        <div class="next" id="next"></div>
       </div>
+    </section>
 
-      <div class="group" id="buying">
-        <section class="card c7 m6" id="who" aria-labelledby="who-h">
-          <h2 id="who-h">Who is buying and selling</h2>
-          <p class="sub" id="who-sub"></p>
-          <div class="chart" id="chart-who"></div>
-          <div id="table-who"></div>
-        </section>
-
-        <section class="card c5 m6" id="breadth" aria-labelledby="breadth-h">
-          <h2 id="breadth-h">How broad is the buying</h2>
-          <p class="sub" id="breadth-sub"></p>
-          <div class="legend" id="breadth-legend"></div>
-          <div class="chart" id="chart-breadth"></div>
-          <h3 class="h3">Top two buyers' share</h3>
-          <p class="sub small" id="concentration-sub"></p>
-          <div class="chart" id="chart-concentration"></div>
-          <div id="table-breadth"></div>
-        </section>
-
-        <section class="card c8" id="momentum" aria-labelledby="momentum-h">
-          <h2 id="momentum-h">Momentum</h2>
-          <p class="sub" id="momentum-sub"></p>
-          <div class="split lists" id="momentum-lists"></div>
-          <div id="momentum-table"></div>
-        </section>
-
-        <!-- data-open-wide: open on a tablet or desktop, where the card shares a row; closed to its
-             heading and one line on a phone, where it would cost a screen (app.js, main()). -->
-        <section class="card c4" id="groups" aria-labelledby="groups-h">
-          <details class="fold" data-open-wide open>
-            <summary>
-              <h2 id="groups-h">Emerging vs advanced economies</h2>
-              <span class="fold-sum" id="groups-sum"></span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <p class="sub">12-month net reported buying by group. Advanced economies sold through the 2000s.</p>
-              <div class="legend" id="groups-legend"></div>
-              <div class="chart" id="chart-groups"></div>
-              <div id="table-groups"></div>
-            </div>
-          </details>
-        </section>
-      </div>
-
-      <div class="group" id="holders">
-        <section class="card c7" id="board" aria-labelledby="board-h">
-          <h2 id="board-h">Largest holders</h2>
-          <p class="sub" id="board-sub"></p>
-          <div id="board-table"></div>
-        </section>
-
-        <section class="card c5" id="country" aria-labelledby="country-h">
-          <div class="panel-head">
-            <h2 id="country-h">One holder in depth</h2>
-            <select id="country-select" aria-label="Holder"></select>
+    <section class="band well" id="history" tabindex="-1" aria-labelledby="history-h">
+      <div class="wrap">
+        <span id="trend"></span><span id="years"></span>
+        <div class="head">
+          <div>
+            <h2 id="history-h"></h2>
+            <p class="sub" id="history-sub"></p>
           </div>
-          <dl class="stats" id="country-stats"></dl>
-          <h3 class="h3">Reported holdings</h3>
-          <div class="chart" id="chart-country"></div>
-          <details class="more" data-open-wide open>
-            <summary>Change by year, gold as % of its reserves</summary>
-            <div class="pair">
-              <div>
-                <h3 class="h3">Change by year</h3>
-                <div class="chart" id="chart-country-years"></div>
-              </div>
-              <div>
-                <h3 class="h3" id="country-share-h">Gold as % of its reserves</h3>
-                <div class="chart" id="chart-country-share"></div>
-              </div>
-            </div>
-          </details>
-          <div id="table-country"></div>
-        </section>
-
-        <section class="card c12" id="compare" aria-labelledby="compare-h">
-          <details class="fold" data-open-wide open>
-            <summary>
-              <h2 id="compare-h">Compare holders</h2>
-              <span class="fold-sum" id="compare-sum"></span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
+          <div class="controls">
+            <div class="seg" id="trend-view" role="group" aria-label="Show"><button type="button" data-v="total" aria-pressed="true">12-month total</button><button type="button" data-v="year" aria-pressed="false">By year</button></div>
+            <div class="seg" id="trend-range" role="group" aria-label="Time range"><button type="button" data-v="0" aria-pressed="true">All</button><button type="button" data-v="10" aria-pressed="false">10 years</button><button type="button" data-v="5" aria-pressed="false">5 years</button></div>
+          </div>
+        </div>
+        <div class="with-aside">
+          <div>
+            <div class="chart" id="chart-history"></div>
+            <div id="table-history"></div>
+          </div>
+          <details class="tester" id="tester" open data-open-wide>
+            <summary><span id="tester-h">Try another line</span><output id="line-out" for="line"></output></summary>
+            <input type="range" id="line" min="0" max="400" step="10" aria-labelledby="tester-h">
+            <div id="tester-body"></div>
             <div class="controls">
-              <select id="cmp-a" aria-label="First holder"></select>
-              <select id="cmp-b" aria-label="Second holder"></select>
-              <select id="cmp-c" aria-label="Third holder"></select>
-              <div class="seg" id="cmp-mode" role="group" aria-label="Show">
-                <button type="button" data-v="held" aria-pressed="true">Holdings</button>
-                <button type="button" data-v="change" aria-pressed="false">Change</button>
-              </div>
-              <div class="seg" id="cmp-range" role="group" aria-label="Time range">
-                <button type="button" data-v="0" aria-pressed="true">All</button>
-                <button type="button" data-v="10" aria-pressed="false">10Y</button>
-                <button type="button" data-v="5" aria-pressed="false">5Y</button>
-              </div>
+              <a class="btn gold" id="line-set" href="https://github.com/Vasuki8/gold-tracker/edit/main/data/journal.json">Set in journal</a>
+              <button type="button" class="btn" id="line-reset">Reset</button>
             </div>
-            <p class="sub" id="cmp-sub"></p>
-            <div class="legend" id="cmp-legend"></div>
-            <div class="chart" id="chart-compare"></div>
-            <div id="table-compare"></div>
-            </div>
+            <p class="small" id="tester-note"></p>
           </details>
-        </section>
+        </div>
+        <div class="tiles">
+          <section class="tile" id="months" aria-labelledby="months-h">
+            <details class="fold">
+              <summary>
+                <h3 id="months-h">Month by month</h3>
+                <span class="fold-sum" id="months-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <p class="sub" id="monthly-sub"></p>
+                <div class="chart" id="chart-monthly"></div>
+                <p class="note" id="season-note"></p>
+                <div id="table-monthly"></div>
+              </div>
+            </details>
+          </section>
+        </div>
       </div>
+    </section>
 
-      <div class="group" id="history">
-        <section class="card c6" id="months" aria-labelledby="monthly-h">
-          <h2 id="monthly-h">Month by month</h2>
-          <p class="sub" id="monthly-sub"></p>
-          <div class="chart" id="chart-monthly"></div>
-          <p class="chart-note" id="season-note"></p>
-          <div id="table-monthly"></div>
-        </section>
-
-        <section class="card c6" id="years" aria-labelledby="years-h">
-          <details class="fold" data-open-wide open>
-            <summary>
-              <h2 id="years-h">Year by year</h2>
-              <span class="fold-sum" id="years-sum"></span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <p class="sub" id="years-sub"></p>
-              <div class="chart" id="chart-years"></div>
-              <div id="table-years"></div>
-            </div>
-          </details>
-        </section>
-
-        <section class="card c7" id="unreported" aria-labelledby="unreported-h">
-          <details class="fold" data-open-wide open>
-            <summary>
-              <h2 id="unreported-h">Reported vs the World Gold Council's estimate</h2>
-              <span class="fold-sum" id="unreported-sum"></span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <p class="sub" id="unreported-sub"></p>
-              <dl class="stats" id="unreported-stats"></dl>
-              <div class="legend" id="unreported-legend"></div>
-              <div class="chart" id="chart-unreported"></div>
-              <p class="chart-note" id="unreported-note"></p>
-              <div id="table-unreported"></div>
-            </div>
-          </details>
-        </section>
-
-        <section class="card c5" id="journal" aria-labelledby="journal-h">
-          <details class="fold" data-open-wide open>
-            <summary>
-              <h2 id="journal-h">Your trigger and journal</h2>
-              <span class="fold-sum" id="journal-sum"></span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <p class="sub" id="journal-sub"></p>
-              <dl class="stats" id="journal-stats"></dl>
-              <div id="journal-list"></div>
-              <p class="chart-note" id="journal-note"></p>
-              <div id="table-journal"></div>
-            </div>
-          </details>
-        </section>
+    <section class="band" id="buying" tabindex="-1" aria-labelledby="who-h">
+      <div class="wrap">
+        <div class="head">
+          <div>
+            <h2 id="who-h"></h2>
+            <p class="sub" id="who-sub"></p>
+          </div>
+        </div>
+        <div class="moved" id="who">
+          <div>
+            <h3>What moved the 12-month total</h3>
+            <div class="bridge" id="bridge"></div>
+          </div>
+          <div>
+            <h3 id="mover-h"></h3>
+            <div class="chart" id="chart-mover"></div>
+            <p class="sub" id="mover-text"></p>
+          </div>
+        </div>
+        <div class="head" id="holders">
+          <div>
+            <h3 class="h3-big" id="racks-h">The racks, month by month</h3>
+            <p class="sub" id="racks-sub"></p>
+          </div>
+          <div class="seg" id="racks-sort" role="group" aria-label="Sort the racks by"><button type="button" data-v="w" aria-pressed="true">Change</button><button type="button" data-v="s" aria-pressed="false">Streak</button><button type="button" data-v="t" aria-pressed="false">Holding</button></div>
+        </div>
+        <div class="with-aside wide-aside">
+          <div id="racks"></div>
+          <aside class="holder" id="country" aria-label="One holder in depth">
+            <select id="country-select" aria-label="Holder"></select>
+            <p class="holder-num" id="country-num"></p>
+            <div class="chart" id="chart-country"></div>
+            <dl class="facts" id="country-stats"></dl>
+            <button type="button" class="btn" id="country-compare">Compare with others</button>
+            <details class="more" id="country-more">
+              <summary>Records, yearly changes, every month</summary>
+              <dl class="facts" id="country-more-stats"></dl>
+              <h4>Change by year</h4>
+              <div class="chart" id="chart-country-years"></div>
+              <h4 id="country-share-h">Gold as % of its reserves</h4>
+              <div class="chart" id="chart-country-share"></div>
+              <div id="table-country"></div>
+            </details>
+          </aside>
+        </div>
+        <div class="tiles">
+          <section class="tile" id="board" aria-labelledby="board-h">
+            <details class="fold">
+              <summary>
+                <h3 id="board-h">Largest holders</h3>
+                <span class="fold-sum" id="board-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <p class="sub" id="board-sub"></p>
+                <div id="board-table"></div>
+              </div>
+            </details>
+          </section>
+          <section class="tile" id="compare" aria-labelledby="compare-h">
+            <details class="fold">
+              <summary>
+                <h3 id="compare-h">Compare holders</h3>
+                <span class="fold-sum" id="compare-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <div class="controls">
+                  <select id="cmp-a" aria-label="First holder"></select>
+                  <select id="cmp-b" aria-label="Second holder"></select>
+                  <select id="cmp-c" aria-label="Third holder"></select>
+                  <div class="seg" id="cmp-mode" role="group" aria-label="Show"><button type="button" data-v="held" aria-pressed="true">Holdings</button><button type="button" data-v="change" aria-pressed="false">Change</button></div>
+                  <div class="seg" id="cmp-range" role="group" aria-label="Time range"><button type="button" data-v="0" aria-pressed="true">All</button><button type="button" data-v="10" aria-pressed="false">10 years</button><button type="button" data-v="5" aria-pressed="false">5 years</button></div>
+                </div>
+                <p class="sub" id="cmp-sub"></p>
+                <div class="legend" id="cmp-legend"></div>
+                <div class="chart" id="chart-compare"></div>
+                <div id="table-compare"></div>
+              </div>
+            </details>
+          </section>
+          <section class="tile" id="breadth" aria-labelledby="breadth-h">
+            <details class="fold">
+              <summary>
+                <h3 id="breadth-h">How broad the buying is</h3>
+                <span class="fold-sum" id="breadth-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <div class="pair wide">
+                  <div>
+                    <h4>Adding and cutting</h4>
+                    <p class="sub" id="breadth-sub"></p>
+                    <div class="legend" id="breadth-legend"></div>
+                    <div class="chart" id="chart-breadth"></div>
+                  </div>
+                  <div>
+                    <h4>Top two buyers' share</h4>
+                    <p class="sub" id="concentration-sub"></p>
+                    <div class="chart" id="chart-concentration"></div>
+                  </div>
+                </div>
+                <div id="table-breadth"></div>
+              </div>
+            </details>
+          </section>
+          <section class="tile" id="momentum" aria-labelledby="momentum-h">
+            <details class="fold">
+              <summary>
+                <h3 id="momentum-h">Streaks, starts and stops</h3>
+                <span class="fold-sum" id="momentum-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <p class="sub" id="momentum-sub"></p>
+                <div class="split" id="momentum-lists"></div>
+                <div id="momentum-table"></div>
+              </div>
+            </details>
+          </section>
+          <section class="tile" id="groups" aria-labelledby="groups-h">
+            <details class="fold">
+              <summary>
+                <h3 id="groups-h">Emerging and advanced</h3>
+                <span class="fold-sum" id="groups-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <p class="sub">12-month net reported buying by group, all holders. Advanced economies sold through the 2000s.</p>
+                <div class="legend" id="groups-legend"></div>
+                <div class="chart" id="chart-groups"></div>
+                <div id="table-groups"></div>
+              </div>
+            </details>
+          </section>
+        </div>
       </div>
+    </section>
 
-      <!-- Context and Data open as tiles: a heading and a one-line summary (filled by app.js). An open
-           tile takes the full row (style.css); a link to one opens it (openFold() in app.js). -->
-      <div class="group folds" id="context">
-        <section class="card" id="reserves" aria-labelledby="reserves-h">
-          <details class="fold">
-            <summary>
-              <h2 id="reserves-h">Gold as a share of reserves</h2>
-              <span class="fold-sum" id="reserves-sum">Loading…</span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <p class="sub" id="reserves-sub"></p>
-              <div class="chart" id="chart-share"></div>
-              <div id="table-share"></div>
-              <div class="pair wide">
-                <div>
-                  <h3 class="h3">Gold and everything else in reserves</h3>
-                  <p class="sub small" id="mix-sub"></p>
-                  <div class="legend" id="mix-legend"></div>
-                  <div class="chart" id="chart-mix"></div>
-                  <div id="table-mix"></div>
+    <section class="band well" id="unreported" tabindex="-1" aria-labelledby="unreported-h">
+      <div class="wrap">
+        <div class="head">
+          <div>
+            <h2 id="unreported-h"></h2>
+            <p class="sub" id="unreported-sub"></p>
+          </div>
+        </div>
+        <div class="chart" id="chart-wall"></div>
+        <div class="wall-key" id="wall-key"></div>
+        <div class="tiles">
+          <section class="tile" id="quarters" aria-labelledby="quarters-h">
+            <details class="fold">
+              <summary>
+                <h3 id="quarters-h">Quarter by quarter</h3>
+                <span class="fold-sum" id="quarters-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <div class="pair wide lead">
+                  <div>
+                    <div class="legend" id="quarters-legend"></div>
+                    <div class="chart" id="chart-quarters"></div>
+                  </div>
+                  <div class="prose" id="quarters-text"></div>
                 </div>
-                <div>
-                  <h3 class="h3">Largest holders: gold as % of their reserves</h3>
-                  <div class="chart" id="chart-share-holders"></div>
-                </div>
+                <div id="table-unreported"></div>
               </div>
-            </div>
-          </details>
-        </section>
-
-        <section class="card" id="dollar" aria-labelledby="dollar-h">
-          <details class="fold">
-            <summary>
-              <h2 id="dollar-h">Gold against the dollar</h2>
-              <span class="fold-sum" id="dollar-sum">Loading…</span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <p class="sub">US Treasuries and gold are the two largest single assets in central bank reserves, so this sets them side by side. Treasuries: US Treasury TIC (monthly); reserve currencies: IMF COFER (quarterly).</p>
-              <dl class="stats" id="dollar-stats"></dl>
-              <div class="pair wide">
-                <div id="treasuries-block">
-                  <h3 class="h3">US Treasuries held by foreign official institutions</h3>
-                  <p class="sub small" id="treasuries-sub"></p>
-                  <div class="chart" id="chart-treasuries"></div>
-                  <h3 class="h3">12-month change in those holdings, US$ billions</h3>
-                  <div class="chart" id="chart-treasuries-change"></div>
-                </div>
-                <div id="cofer-block">
-                  <h3 class="h3">Currency shares of world foreign exchange reserves</h3>
-                  <p class="sub small" id="cofer-sub"></p>
-                  <div class="legend" id="cofer-legend"></div>
-                  <div class="chart" id="chart-cofer"></div>
-                </div>
-              </div>
-              <div id="table-dollar"></div>
-            </div>
-          </details>
-        </section>
-
-        <section class="card" id="supply" aria-labelledby="supply-h">
-          <details class="fold">
-            <summary>
-              <h2 id="supply-h">Against mine production</h2>
-              <span class="fold-sum" id="supply-sum">Loading…</span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <p class="sub" id="supply-sub">Loading mine production from the USGS and Our World in Data…</p>
-              <dl class="stats" id="supply-stats"></dl>
-              <div class="pair wide">
-                <div>
-                  <h3 class="h3">Reported central bank buying as a share of what is mined</h3>
-                  <p class="sub small" id="supply-share-sub"></p>
-                  <div class="chart" id="chart-supply-share"></div>
-                </div>
-                <div>
-                  <h3 class="h3">World gold mine production</h3>
-                  <p class="sub small" id="supply-world-sub"></p>
-                  <div class="chart" id="chart-supply-world"></div>
-                </div>
-              </div>
-              <h3 class="h3" id="producers-h">Largest producers</h3>
-              <p class="sub small" id="producers-sub"></p>
-              <div class="chart" id="chart-producers"></div>
-              <div id="table-producers"></div>
-              <p class="chart-note" id="supply-note"></p>
-              <div id="table-supply"></div>
-            </div>
-          </details>
-        </section>
-
-        <section class="card" id="funds" aria-labelledby="funds-h">
-          <details class="fold">
-            <summary>
-              <h2 id="funds-h">Funds: ETF holdings and futures bets</h2>
-              <span class="fold-sum" id="funds-sum">Loading…</span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <div class="fold-tools">
-                <div class="seg" id="funds-range" role="group" aria-label="Time range">
-                  <button type="button" data-v="0" aria-pressed="true">All</button>
-                  <button type="button" data-v="5" aria-pressed="false">5Y</button>
-                  <button type="button" data-v="1" aria-pressed="false">1Y</button>
-                </div>
-              </div>
-              <p class="sub" id="funds-sub">Loading market data from SPDR Gold Shares and the CFTC…</p>
-              <div class="pair wide">
-                <div>
-                  <h3 class="h3">Gold held by the SPDR Gold Trust (GLD)</h3>
-                  <dl class="stats" id="gld-stats"></dl>
-                  <div class="chart" id="chart-gld"></div>
-                  <p class="chart-note" id="gld-note"></p>
-                </div>
-                <div>
-                  <h3 class="h3">COMEX gold futures: net position by trader type</h3>
-                  <dl class="stats" id="cftc-stats"></dl>
-                  <div class="legend" id="cftc-legend"></div>
-                  <div class="chart" id="chart-cftc"></div>
-                  <p class="chart-note" id="cftc-note"></p>
-                </div>
-              </div>
-              <div id="table-funds"></div>
-            </div>
-          </details>
-        </section>
+            </details>
+          </section>
+        </div>
       </div>
+    </section>
 
-      <div class="group folds" id="data">
-        <section class="card" id="updates" aria-labelledby="updates-h">
-          <details class="fold">
-            <summary>
-              <h2 id="updates-h">Updates from the IMF</h2>
-              <span class="fold-sum" id="updates-sum">Loading…</span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <p class="sub" id="updates-sub"></p>
-              <div id="updates-list"></div>
-            </div>
-          </details>
-        </section>
-
-        <section class="card" id="quality" aria-labelledby="quality-h">
-          <details class="fold">
-            <summary>
-              <h2 id="quality-h">Data quality</h2>
-              <span class="fold-sum" id="quality-sum">Loading…</span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <h3 class="h3 first">The daily job</h3>
-              <dl class="stats" id="checks-stats"></dl>
-              <h3 class="h3">Who still has to file</h3>
-              <p class="sub" id="calendar-sub"></p>
-              <dl class="stats" id="calendar-stats"></dl>
-              <div class="chart" id="chart-calendar"></div>
-              <div id="table-calendar"></div>
-              <h3 class="h3">How much the figures get revised</h3>
-              <p class="sub" id="revisions-sub"></p>
-              <div id="revisions-body">
-                <dl class="stats" id="revisions-stats"></dl>
-                <div class="chart" id="chart-revisions"></div>
-                <div id="table-revisions"></div>
+    <section class="band" id="context" tabindex="-1" aria-labelledby="context-h">
+      <div class="wrap">
+        <div class="head"><h2 id="context-h">What to weigh it against</h2></div>
+        <div class="tiles facts-row">
+          <section class="tile fact" id="reserves" aria-labelledby="reserves-h">
+            <details class="fold">
+              <summary>
+                <h3 id="reserves-h">Gold in reserves</h3>
+                <span class="tile-num" id="reserves-num"></span><span class="tile-what" id="reserves-what"></span><span class="tile-pic" id="reserves-pic"></span>
+                <span class="fold-sum" id="reserves-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <p class="sub" id="reserves-sub"></p>
+                <div class="chart" id="chart-share"></div>
+                <div id="table-share"></div>
+                <div class="pair wide">
+                  <div>
+                    <h4>Gold and everything else in reserves</h4>
+                    <p class="sub" id="mix-sub"></p>
+                    <div class="legend" id="mix-legend"></div>
+                    <div class="chart" id="chart-mix"></div>
+                    <div id="table-mix"></div>
+                  </div>
+                  <div>
+                    <h4>Largest holders: gold as % of their reserves</h4>
+                    <div class="chart" id="chart-share-holders"></div>
+                  </div>
+                </div>
               </div>
-            </div>
-          </details>
-        </section>
-
-        <section class="card notes" id="method" aria-labelledby="notes-h">
-          <details class="fold">
-            <summary>
-              <h2 id="notes-h">How the numbers are made</h2>
-              <span class="fold-sum" id="method-sum">Loading…</span>
-              <span class="fold-chev" aria-hidden="true"></span>
-            </summary>
-            <div class="fold-body">
-              <div id="notes"></div>
-              <p class="sources"><strong>Sources and files.</strong> IMF International Reserves and Foreign Currency Liquidity (IRFCL): line 56 gold volume and value, and total official reserve assets, for monetary authorities plus central government, fetched daily by a GitHub Actions job (scripts: <a href="spike/fetch_irfcl.py">gold</a>, <a href="spike/fetch_reserves.py">reserves</a>; run logs: <a href="data/fetch_log.csv">gold</a>, <a href="data/fetch_log_reserves.csv">reserves</a>; data: <a href="data/gold_tonnes.json">gold</a>, <a href="data/reserves_usd.json">reserves</a>, <a href="data/changes.json">changes</a>). Mine production: <a href="https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries">USGS Mineral Commodity Summaries</a> (<a href="spike/fetch_production.py">script</a>, <a href="data/production_usgs.json">data</a>, <a href="data/fetch_log_production.csv">log</a>) and <a href="https://ourworldindata.org/explorers/minerals">Our World in Data</a> (USGS and BGS figures, loaded by your browser). Funds: <a href="https://www.spdrgoldshares.com/usa/historical-data/">SPDR Gold Shares</a> (loaded by your browser) and <a href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm">CFTC Commitments of Traders</a> (<a href="spike/fetch_cftc.py">weekly script</a>, <a href="data/cftc_gold.json">data</a>, <a href="data/fetch_log_cftc.csv">log</a>). Dollar: <a href="https://home.treasury.gov/data/treasury-international-capital-tic-system">US Treasury TIC</a> (<a href="spike/fetch_tic.py">script</a>, <a href="data/treasuries_tic.json">data</a>, <a href="data/fetch_log_tic.csv">log</a>) and <a href="https://data.imf.org/en/datasets/IMF.STA:COFER">IMF COFER</a> (<a href="spike/fetch_cofer.py">script</a>, <a href="data/cofer_shares.json">data</a>, <a href="data/fetch_log_cofer.csv">log</a>). World Gold Council figures typed in by hand from <a href="https://www.gold.org/goldhub/research/gold-demand-trends">Gold Demand Trends</a> (<a href="data/wgc_central_banks.json">data</a>). Your trigger and notes: <a href="data/journal.json">data/journal.json</a>. The alert job's gauge is <a href="spike/test_gauge.py">tested</a> against the page's on every code change.</p>
-            </div>
-          </details>
-        </section>
+            </details>
+          </section>
+          <section class="tile fact" id="dollar" aria-labelledby="dollar-h">
+            <details class="fold">
+              <summary>
+                <h3 id="dollar-h">Against the dollar</h3>
+                <span class="tile-num" id="dollar-num"></span><span class="tile-what" id="dollar-what"></span><span class="tile-pic" id="dollar-pic"></span>
+                <span class="fold-sum" id="dollar-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <p class="sub">US Treasuries and gold are the two largest single assets in central bank reserves, so this sets them side by side. Treasuries: US Treasury TIC (monthly); reserve currencies: IMF COFER (quarterly).</p>
+                <dl class="stats" id="dollar-stats"></dl>
+                <div class="pair wide">
+                  <div id="treasuries-block">
+                    <h4>US Treasuries held by foreign official institutions</h4>
+                    <p class="sub" id="treasuries-sub"></p>
+                    <div class="chart" id="chart-treasuries"></div>
+                    <h4>12-month change in those holdings, US$ billions</h4>
+                    <div class="chart" id="chart-treasuries-change"></div>
+                  </div>
+                  <div id="cofer-block">
+                    <h4>Currency shares of world foreign exchange reserves</h4>
+                    <p class="sub" id="cofer-sub"></p>
+                    <div class="legend" id="cofer-legend"></div>
+                    <div class="chart" id="chart-cofer"></div>
+                  </div>
+                </div>
+                <div id="table-dollar"></div>
+              </div>
+            </details>
+          </section>
+          <section class="tile fact" id="supply" aria-labelledby="supply-h">
+            <details class="fold">
+              <summary>
+                <h3 id="supply-h">Against the mines</h3>
+                <span class="tile-num" id="supply-num"></span><span class="tile-what" id="supply-what"></span><span class="tile-pic" id="supply-pic"></span>
+                <span class="fold-sum" id="supply-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <p class="sub" id="supply-sub">Loading mine production from the USGS and Our World in Data…</p>
+                <dl class="stats" id="supply-stats"></dl>
+                <div class="pair wide">
+                  <div>
+                    <h4>Reported central bank buying as a share of what is mined</h4>
+                    <p class="sub" id="supply-share-sub"></p>
+                    <div class="chart" id="chart-supply-share"></div>
+                  </div>
+                  <div>
+                    <h4>World gold mine production</h4>
+                    <p class="sub" id="supply-world-sub"></p>
+                    <div class="chart" id="chart-supply-world"></div>
+                  </div>
+                </div>
+                <h4 id="producers-h">Largest producers</h4>
+                <p class="sub" id="producers-sub"></p>
+                <div class="chart" id="chart-producers"></div>
+                <div id="table-producers"></div>
+                <p class="note" id="supply-note"></p>
+                <div id="table-supply"></div>
+              </div>
+            </details>
+          </section>
+          <section class="tile fact" id="funds" aria-labelledby="funds-h">
+            <details class="fold">
+              <summary>
+                <h3 id="funds-h">Funds and futures</h3>
+                <span class="tile-num" id="funds-num"></span><span class="tile-what" id="funds-what"></span><span class="tile-pic" id="funds-pic"></span>
+                <span class="fold-sum" id="funds-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <div class="head">
+                  <p class="sub" id="funds-sub">Loading market data from SPDR Gold Shares and the CFTC…</p>
+                  <div class="seg" id="funds-range" role="group" aria-label="Time range"><button type="button" data-v="0" aria-pressed="true">All</button><button type="button" data-v="5" aria-pressed="false">5 years</button><button type="button" data-v="1" aria-pressed="false">1 year</button></div>
+                </div>
+                <div class="pair wide">
+                  <div>
+                    <h4>Gold held by the SPDR Gold Trust (GLD)</h4>
+                    <dl class="stats" id="gld-stats"></dl>
+                    <div class="chart" id="chart-gld"></div>
+                    <p class="note" id="gld-note"></p>
+                  </div>
+                  <div>
+                    <h4>COMEX gold futures: net position by trader type</h4>
+                    <dl class="stats" id="cftc-stats"></dl>
+                    <div class="legend" id="cftc-legend"></div>
+                    <div class="chart" id="chart-cftc"></div>
+                    <p class="note" id="cftc-note"></p>
+                  </div>
+                </div>
+                <div id="table-funds"></div>
+              </div>
+            </details>
+          </section>
+        </div>
       </div>
-    </main>
+    </section>
 
-    <footer class="page-foot" id="foot">
-      <p>Sources: IMF IRFCL, USGS, Our World in Data, SPDR Gold Shares, CFTC, US Treasury TIC, IMF COFER and the World Gold Council; scripts, data and run logs are listed under <a href="#method">How the numbers are made</a>. A personal project, not investment advice.</p>
-    </footer>
-  </div>
+    <section class="band well" id="data" tabindex="-1" aria-labelledby="record-h">
+      <div class="wrap">
+        <h2 class="sr-only" id="record-h">The record</h2>
+        <div class="record">
+          <div>
+            <h3 class="h3-big">What changed lately</h3>
+            <ul class="lately" id="lately"></ul>
+          </div>
+          <div id="check">
+            <h3 class="h3-big">The daily check</h3>
+            <div id="check-days"></div>
+            <p class="sub" id="check-text"></p>
+          </div>
+          <div id="journal-latest">
+            <h3 class="h3-big">Your journal</h3>
+            <div id="journal-last"></div>
+            <a class="btn" href="https://github.com/Vasuki8/gold-tracker/edit/main/data/journal.json">Add a note</a>
+          </div>
+        </div>
+        <div class="tiles">
+          <section class="tile" id="updates" aria-labelledby="updates-h">
+            <details class="fold">
+              <summary>
+                <h3 id="updates-h">Every update</h3>
+                <span class="fold-sum" id="updates-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <p class="sub" id="updates-sub"></p>
+                <div id="updates-list"></div>
+              </div>
+            </details>
+          </section>
+          <section class="tile" id="quality" aria-labelledby="quality-h">
+            <details class="fold">
+              <summary>
+                <h3 id="quality-h">Who files late, and revisions</h3>
+                <span class="fold-sum" id="quality-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <dl class="stats" id="checks-stats"></dl>
+                <h4>Who still has to file</h4>
+                <p class="sub" id="calendar-sub"></p>
+                <dl class="stats" id="calendar-stats"></dl>
+                <div class="chart" id="chart-calendar"></div>
+                <div id="table-calendar"></div>
+                <h4>How much the figures get revised</h4>
+                <p class="sub" id="revisions-sub"></p>
+                <div id="revisions-body">
+                  <dl class="stats" id="revisions-stats"></dl>
+                  <div class="chart" id="chart-revisions"></div>
+                  <div id="table-revisions"></div>
+                </div>
+              </div>
+            </details>
+          </section>
+          <section class="tile" id="journal" aria-labelledby="journal-h">
+            <details class="fold">
+              <summary>
+                <h3 id="journal-h">Journal and past crossings</h3>
+                <span class="fold-sum" id="journal-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <p class="sub" id="journal-sub"></p>
+                <dl class="stats" id="journal-stats"></dl>
+                <div id="journal-list"></div>
+                <p class="note" id="journal-note"></p>
+                <div id="table-journal"></div>
+              </div>
+            </details>
+          </section>
+          <section class="tile notes" id="method" aria-labelledby="notes-h">
+            <details class="fold">
+              <summary>
+                <h3 id="notes-h">How the numbers are made</h3>
+                <span class="fold-sum" id="method-sum"></span>
+                <span class="fold-chev" aria-hidden="true"></span>
+              </summary>
+              <div class="fold-body">
+                <div id="notes"></div>
+                <p class="sources"><strong>Sources and files.</strong> IMF International Reserves and Foreign Currency Liquidity (IRFCL): line 56 gold volume and value, and total official reserve assets, for monetary authorities plus central government, fetched daily by a GitHub Actions job (scripts: <a href="spike/fetch_irfcl.py">gold</a>, <a href="spike/fetch_reserves.py">reserves</a>; run logs: <a href="data/fetch_log.csv">gold</a>, <a href="data/fetch_log_reserves.csv">reserves</a>; data: <a href="data/gold_tonnes.json">gold</a>, <a href="data/reserves_usd.json">reserves</a>, <a href="data/changes.json">changes</a>). Mine production: <a href="https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries">USGS Mineral Commodity Summaries</a> (<a href="spike/fetch_production.py">script</a>, <a href="data/production_usgs.json">data</a>, <a href="data/fetch_log_production.csv">log</a>) and <a href="https://ourworldindata.org/explorers/minerals">Our World in Data</a> (USGS and BGS figures, loaded by your browser). Funds: <a href="https://www.spdrgoldshares.com/usa/historical-data/">SPDR Gold Shares</a> (loaded by your browser) and <a href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm">CFTC Commitments of Traders</a> (<a href="spike/fetch_cftc.py">weekly script</a>, <a href="data/cftc_gold.json">data</a>, <a href="data/fetch_log_cftc.csv">log</a>). Dollar: <a href="https://home.treasury.gov/data/treasury-international-capital-tic-system">US Treasury TIC</a> (<a href="spike/fetch_tic.py">script</a>, <a href="data/treasuries_tic.json">data</a>, <a href="data/fetch_log_tic.csv">log</a>) and <a href="https://data.imf.org/en/datasets/IMF.STA:COFER">IMF COFER</a> (<a href="spike/fetch_cofer.py">script</a>, <a href="data/cofer_shares.json">data</a>, <a href="data/fetch_log_cofer.csv">log</a>). World Gold Council figures typed in by hand from <a href="https://www.gold.org/goldhub/research/gold-demand-trends">Gold Demand Trends</a> (<a href="data/wgc_central_banks.json">data</a>). Your trigger and notes: <a href="data/journal.json">data/journal.json</a>. The alert job's gauge is <a href="spike/test_gauge.py">tested</a> against the page's on every code change.</p>
+              </div>
+            </details>
+          </section>
+        </div>
+        <footer class="foot" id="foot">
+          <p>IMF, World Gold Council, US Treasury, USGS, Our World in Data, SPDR Gold Shares and CFTC data; scripts, files and run logs are under <a href="#method">How the numbers are made</a>. A personal project, not investment advice.</p>
+        </footer>
+      </div>
+    </section>
+  </main>
 </body>
 </html>
