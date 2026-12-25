@@ -34,8 +34,8 @@ const BUY_T = 0.1; // a month with an increase of at least 0.1 t counts as a pur
 const BREADTH_T = 1; // a holder is "adding" when its 12-month change is at least +1 t ("reducing": -1 t)
 // The holder whose swings move the headline most: Turkey carries the largest activity weight, and its
 // figure also moves with gold Turkish banks place with the central bank and with swaps at home (−129 t
-// in Mar 2026, rebuilt since). The headline and the trend show a figure without it beside
-// the full one; the trigger can be read against it.
+// in Mar 2026, rebuilt since). The page can be read with or without it (the switch under the
+// headline, VIEW.x); it opens on whichever figure the owner's trigger is read against.
 const SWING = { code: "TUR", name: "Turkey" };
 const OZ_PER_TONNE = 32150.7466;
 const CONTRACT_T = 100 / OZ_PER_TONNE; // one COMEX gold contract is 100 troy ounces
@@ -88,10 +88,11 @@ const about = (v) => {
 };
 const notReportingT = () => NOT_REPORTING.reduce((a, x) => a + x[1], 0);
 
-// Fixed context markers for the trend chart. Two more are found in the data (see buildModel).
+// Fixed context markers for the history chart. Two more are found in the data (see buildModel).
+// short names the line on the chart; text is the sentence in its tooltip.
 const EVENTS = [
-  { k: "2019-09", text: "the cap on European central banks' gold sales (since 1999) expires." },
-  { k: "2022-02", text: "sanctions freeze the Bank of Russia's reserves." },
+  { k: "2019-09", short: "Sales cap ends", text: "the cap on European central banks' gold sales (since 1999) expires." },
+  { k: "2022-02", short: "Russia's reserves frozen", text: "sanctions freeze the Bank of Russia's reserves." },
 ];
 
 /* ---------- Months and numbers ---------- */
@@ -111,8 +112,9 @@ const NF1 = new Intl.NumberFormat("en", { minimumFractionDigits: 1, maximumFract
 const MINUS = "−";
 const mag = (v) => (Math.abs(v) >= 100 ? NF0 : NF1).format(Math.abs(v));
 const isZero = (v) => /^0(\.0)?$/.test(mag(v));
-const tonnes = (v) => `${v < 0 && !isZero(v) ? MINUS : ""}${mag(v)} t`;
-const signed = (v) => `${isZero(v) ? "" : v > 0 ? "+" : MINUS}${mag(v)} t`;
+// The unit keeps to its number (a no-break space), so a line never ends on "+95".
+const tonnes = (v) => `${v < 0 && !isZero(v) ? MINUS : ""}${mag(v)}\u00a0t`;
+const signed = (v) => `${isZero(v) ? "" : v > 0 ? "+" : MINUS}${mag(v)}\u00a0t`;
 const pct = (v) => `${Math.round(v * 100) < 0 ? MINUS : ""}${Math.abs(Math.round(v * 100))}%`;
 const pct1 = (v) => `${v < 0 ? MINUS : ""}${Math.abs(v * 100).toFixed(1)}%`;
 const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"}`;
@@ -120,8 +122,8 @@ const pts = (v) => `${v >= 0 ? "+" : MINUS}${Math.abs(v * 100).toFixed(1)} pts`;
 const usd = (v) => `$${NF0.format(v)}`;
 const usdMn = (mn) => (mn >= 1e6 ? `$${(mn / 1e6).toFixed(2)} tn` : mn >= 1e3 ? `$${NF0.format(mn / 1e3)} bn` : `$${NF0.format(mn)} M`);
 const tickText = (v) => `${v < 0 ? MINUS : ""}${NF0.format(Math.abs(v))}`;
+const tickSigned = (v) => `${v > 0 ? "+" : v < 0 ? MINUS : ""}${NF0.format(Math.abs(v))}`;
 const pctTick = (v) => `${v < 0 ? MINUS : ""}${Math.abs(Math.round(v * 100))}%`;
-const usdTick = (v) => `$${NF0.format(v)}`;
 const tnTick = (mn) => (mn === 0 ? "0" : `$${(mn / 1e6).toLocaleString("en", { maximumFractionDigits: 1 })} tn`);
 const count = (v) => NF0.format(v);
 const signedCount = (v) => `${v > 0 ? "+" : v < 0 ? MINUS : ""}${NF0.format(Math.abs(v))}`;
@@ -133,7 +135,7 @@ const dayIdx = (t) => {
   const d = new Date(t), y = d.getUTCFullYear(), mo = d.getUTCMonth();
   return y * 12 + mo + (d.getUTCDate() - 1) / new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
 };
-// Up/down tone for text: green/red, and never color alone (always a sign or an arrow).
+// Up/down tone for text: gold/ice, and never color alone (always a sign or an arrow).
 const tone = (v, eps = 0.05) => (v > eps ? "pos" : v < -eps ? "neg" : null);
 const arrow = (v, eps = 0.05) => (v > eps ? "▲" : v < -eps ? "▼" : "●");
 
@@ -321,20 +323,20 @@ function buildModel(raw) {
 
   // Data-found markers: when net buying took hold, and China's return to reported buying.
   const turnIdx = rolling12.findIndex((p, k) => p.v > 0 && rolling12.slice(k, k + 24).every((q) => q.v > 0));
-  const marks = EVENTS.map((e) => ({ i: idx(e.k), text: `${mLabel(idx(e.k))}: ${e.text}` }));
+  const marks = EVENTS.map((e) => ({ i: idx(e.k), short: e.short, text: `${mLabel(idx(e.k))}: ${e.text}` }));
   if (turnIdx >= 0) {
     const t = rolling12[turnIdx].i;
-    marks.push({ i: t, text: `${mLabel(t)}: the 12-month total turns positive for good.`, turn: true });
+    marks.push({ i: t, short: "Buying takes hold", text: `${mLabel(t)}: the 12-month total turns positive for good.`, turn: true });
   }
   const chn = holders.find((d) => d.code === "CHN");
   if (chn) {
     const buys = [...chn.s.keys()].sort((a, b) => a - b).filter((i) => (change(chn, i) ?? 0) >= BUY_T);
     for (let k = buys.length - 1; k > 0; k--) {
       const gap = buys[k] - buys[k - 1];
-      if (gap > 24) { marks.push({ i: buys[k], text: `${mLabel(buys[k])}: China reports its first purchase in ${gap} months.` }); break; }
+      if (gap > 24) { marks.push({ i: buys[k], short: "China files again", text: `${mLabel(buys[k])}: China reports its first purchase in ${gap} months.` }); break; }
     }
   }
-  marks.sort((a, b) => a.i - b.i).forEach((mk, k) => { mk.n = k + 1; });
+  marks.sort((a, b) => a.i - b.i);
 
   // Breadth and concentration at each complete month: how many holders added (or cut) at least
   // BREADTH_T over the 12 months to it, and how much of the gross buying the top two did.
@@ -544,9 +546,13 @@ function yearAxis(svg, x0, x1, X, y, centerOffset = 0) {
   if (!years.length) return;
   const perYear = Math.abs(X(12) - X(0));
   const every = [1, 2, 5, 10, 20, 50].find((n) => perYear * n >= 44) || 50; // 1900 onward on a phone: every 50
+  let end = -Infinity;
   for (const yr of years) {
     if (yr % every) continue;
-    svg.append(s("text", { x: X(yr * 12) + centerOffset, y: y + 18, class: "tick", "text-anchor": "middle" }, String(yr)));
+    const x = Math.min(X(yr * 12) + centerOffset, Number(svg.getAttribute("width")) - 18); // the last one stays inside
+    if (x - end < 38) continue; // unless that would put it on top of its neighbour
+    end = x;
+    svg.append(s("text", { x, y: y + 18, class: "tick", "text-anchor": "middle" }, String(yr)));
   }
 }
 
@@ -573,90 +579,35 @@ const chartH = (height, W) => (typeof height === "function" ? height(W) : height
 
 function lineChart(container, opts) {
   const { points, label, height = 280, endLabel, tipRows, tipTitle = (p) => mLabel(p.i), fmtTick = tickText,
-    cls = "", bands = [], marks = [], rules = [], flags = [], yMax, domain, zero = true, alt = null } = opts;
-  // alt: { points, cls }: a second series on the same axis and months (no area, no end label; the
-  // chart's legend and tooltip name it), such as the trend without Turkey.
+    cls = "", yMax, zero = true } = opts;
   mountChart(container, (W, tip) => {
     const narrow = W < 520;
     const H = chartH(height, W);
-    const M = { t: marks.length ? 30 : 14, r: endLabel ? (narrow ? 60 : 72) : 16, b: 30, l: 52 };
+    const M = { t: 14, r: endLabel ? (narrow ? 60 : 72) : 16, b: 30, l: 52 };
     const pw = W - M.l - M.r, ph = H - M.t - M.b;
-    // domain: a fixed x range, so charts stacked under each other line up month for month.
-    const [x0, x1] = domain || [points[0].i, points.at(-1).i];
+    const x0 = points[0].i, x1 = points.at(-1).i;
     const X = (i) => M.l + (x1 === x0 ? pw / 2 : ((i - x0) / (x1 - x0)) * pw);
-    const altPts = alt ? alt.points.filter((p) => p.i >= x0 && p.i <= x1) : [];
     // zero: false lets a level series (a fund's tonnes) fill the height. Fine for a line, which is
     // read by its shape; bars always start at zero.
-    const vs = [...points.map((p) => p.v), ...(alt ? alt.points.map((p) => p.v) : []), ...rules.map((r) => r.v)]; // a reference line must stay in view
+    const vs = points.map((p) => p.v);
     const nt = ph < 100 ? 2 : narrow ? 4 : 5;
     const yt = zero ? niceTicks(Math.min(0, ...vs), Math.max(0, ...vs, yMax ?? -Infinity), nt)
       : niceTicks(Math.min(...vs), Math.max(...vs), nt);
     const Y = (v) => M.t + ph - ((v - yt.lo) / (yt.hi - yt.lo)) * ph;
     const floor = Math.min(Math.max(0, yt.lo), yt.hi); // where the area under the line closes
     const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label });
-    for (const b of bands) {
-      const bx0 = X(Math.max(b.from, x0)), bx1 = X(Math.min(b.to, x1));
-      svg.append(s("rect", { x: bx0, y: M.t, width: Math.max(0, bx1 - bx0), height: ph, class: "band" }));
-      if (b.label && bx1 - bx0 > 150) svg.append(s("text", { x: bx0 + 8, y: M.t + ph - 10, class: "band-label" }, b.label));
-    }
     yGrid(svg, yt, Y, M.l, M.l + pw, fmtTick);
     yearAxis(svg, x0, x1, (i) => X(i), M.t + ph);
-    // Reference lines (the owner's trigger level): a dashed hairline, labelled at the right.
-    for (const r of rules) {
-      if (r.v < yt.lo || r.v > yt.hi) continue;
-      svg.append(s("line", { x1: M.l, x2: M.l + pw, y1: Y(r.v), y2: Y(r.v), class: "rule" }));
-      if (!r.label) continue;
-      // The label sits at whichever end of the line the data stays clear of over the label's width,
-      // so it never lands on the series; with no clear end (a narrow chart) it is left out, and the
-      // key under the chart names the line instead.
-      const span = Math.min(pw, r.label.length * 6.4 + 10);
-      const gap = (a, b) => Math.min(Infinity, ...points.concat(altPts).filter((q) => X(q.i) >= a && X(q.i) <= b).map((q) => Math.abs(Y(q.v) - Y(r.v))));
-      const gl = gap(M.l, M.l + span), gr = gap(M.l + pw - span, M.l + pw);
-      if (Math.max(gl, gr) < 14) continue;
-      const left = gl > gr;
-      svg.append(s("text", { x: left ? M.l + 4 : M.l + pw - 4, y: Y(r.v) - 5, class: "rule-label", "text-anchor": left ? "start" : "end" }, r.label));
-    }
-    // Numbered markers: a hairline at the month, a numbered circle above the plot. Circles that
-    // would overlap slide right and keep a short leader back to their month.
-    let prevCx = -Infinity;
-    for (const mk of marks) {
-      if (mk.i < x0 || mk.i > x1) continue;
-      const x = X(mk.i), cy = 12;
-      const cx = Math.max(x, prevCx + 18);
-      prevCx = cx;
-      svg.append(s("line", { x1: x, x2: x, y1: M.t - 4, y2: M.t + ph, class: "marker-line" }));
-      if (cx !== x) svg.append(s("line", { x1: x, x2: cx, y1: M.t - 4, y2: cy + 7, class: "marker-line" }));
-      svg.append(
-        s("circle", { cx, cy, r: 8, class: "marker-dot" }),
-        s("text", { x: cx, y: cy + 0.5, class: "marker-num", "text-anchor": "middle", "dominant-baseline": "middle" }, String(mk.n)),
-      );
-    }
-    const path = (pts) => pts.map((p, k) => `${k ? "L" : "M"}${X(p.i).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
-    const d = path(points);
-    svg.append(s("path", { d: `${d}L${X(points.at(-1).i).toFixed(1)},${Y(floor)}L${X(points[0].i).toFixed(1)},${Y(floor)}Z`, class: `area ${cls}` }));
-    if (altPts.length > 1) {
-      svg.append(s("path", { d: path(altPts), class: `line thin ${alt.cls}` }),
-        s("circle", { cx: X(altPts.at(-1).i), cy: Y(altPts.at(-1).v), r: 3.5, class: `dot ${alt.cls}` }));
-    }
-    svg.append(s("path", { d, class: `line ${cls}` }));
+    const d = points.map((p, k) => `${k ? "L" : "M"}${X(p.i).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
     const last = points.at(-1);
-    svg.append(s("circle", { cx: X(last.i), cy: Y(last.v), r: 4, class: `dot ${cls}` }));
-    // Journal flags: a hollow diamond on the line at the entry's month.
-    for (const f of flags) {
-      if (f.i < x0 || f.i > x1) continue;
-      const p = points.find((q) => q.i === f.i) || points.findLast((q) => q.i <= f.i);
-      if (!p) continue;
-      const x = X(p.i), y = Y(p.v);
-      svg.append(s("path", { d: `M${x},${y - 8}L${x + 7},${y}L${x},${y + 8}L${x - 7},${y}Z`, class: "flag" }));
-    }
+    svg.append(s("path", { d: `${d}L${X(x1).toFixed(1)},${Y(floor)}L${X(x0).toFixed(1)},${Y(floor)}Z`, class: `area ${cls}` }),
+      s("path", { d, class: `line ${cls}` }), s("circle", { cx: X(last.i), cy: Y(last.v), r: 4, class: `dot ${cls}` }));
     if (endLabel) {
       svg.append(s("text", { x: X(last.i) + 9, y: Y(last.v), class: "end-label", "dominant-baseline": "middle" }, endLabel(last)));
     }
     const cross = s("line", { y1: M.t, y2: M.t + ph, class: "cross", visibility: "hidden" });
     const hot = s("circle", { r: 4, class: `dot ${cls}`, visibility: "hidden" });
-    const hotAlt = alt ? s("circle", { r: 3.5, class: `dot ${alt.cls}`, visibility: "hidden" }) : null;
-    const altAt = new Map(altPts.map((p) => [p.i, p]));
-    svg.append(cross, ...(hotAlt ? [hotAlt] : []), hot);
+    svg.append(cross, hot);
     hoverLayer(svg, {
       positions: points.map((p) => X(p.i)),
       show(k) {
@@ -664,19 +615,10 @@ function lineChart(container, opts) {
         cross.setAttribute("x1", x); cross.setAttribute("x2", x);
         hot.setAttribute("cx", x); hot.setAttribute("cy", y);
         cross.setAttribute("visibility", "visible"); hot.setAttribute("visibility", "visible");
-        const q = altAt.get(p.i);
-        if (hotAlt) {
-          hotAlt.setAttribute("visibility", q ? "visible" : "hidden");
-          if (q) { hotAlt.setAttribute("cx", x); hotAlt.setAttribute("cy", Y(q.v)); }
-        }
         fillTip(tip, tipTitle(p), tipRows(p));
-        placeTip(tip, container, x, q ? Math.min(y, Y(q.v)) : y);
+        placeTip(tip, container, x, y);
       },
-      hide() {
-        cross.setAttribute("visibility", "hidden"); hot.setAttribute("visibility", "hidden");
-        hotAlt?.setAttribute("visibility", "hidden");
-        tip.hidden = true;
-      },
+      hide() { cross.setAttribute("visibility", "hidden"); hot.setAttribute("visibility", "hidden"); tip.hidden = true; },
     });
     return svg;
   });
@@ -690,7 +632,9 @@ function multiLineChart(container, { series, label, height = 280, fmt = signed, 
   mountChart(container, (W, tip) => {
     const narrow = W < 520;
     const H = chartH(height, W);
-    const M = { t: 14, r: narrow ? 60 : 72, b: 30, l: 52 };
+    // Room on the right for the longest end label ("$12.33 tn").
+    const longest = Math.max(...series.map((sr) => { const p = sr.points.findLast((q) => has(q.v)); return p ? fmt(p.v).length : 0; }));
+    const M = { t: 14, r: Math.max(narrow ? 60 : 72, longest * 7.6 + 12), b: 30, l: 52 };
     const pw = W - M.l - M.r, ph = H - M.t - M.b;
     const base = series[0].points;
     const x0 = base[0].i, x1 = base.at(-1).i;
@@ -748,14 +692,15 @@ function multiLineChart(container, { series, label, height = 280, fmt = signed, 
   });
 }
 
-function columnChart(container, { bars, label, height = 240, tipRows, tipTitle = (b) => mLabel(b.i), axis = "months", fmtTick = tickText }) {
+// rule: { t }, a dashed reference line (the level being tested). maxBar: how wide a bar may get.
+function columnChart(container, { bars, label, height = 240, tipRows, tipTitle = (b) => mLabel(b.i), axis = "months", fmtTick = tickText, rule = null, maxBar = 24 }) {
   mountChart(container, (W, tip) => {
     const H = chartH(height, W);
     const M = { t: 14, r: 8, b: 30, l: 52 };
     const pw = W - M.l - M.r, ph = H - M.t - M.b;
     const band = pw / bars.length;
-    const bw = Math.max(2, Math.min(24, band - 2)); // at least a 2px surface gap between bars
-    const vs = bars.map((b) => b.v);
+    const bw = Math.max(2, Math.min(maxBar, band * 0.8, band - 2)); // at least a 2px surface gap between bars
+    const vs = [...bars.map((b) => b.v), ...(rule ? [rule.t] : [])];
     const yt = niceTicks(Math.min(0, ...vs), Math.max(0, ...vs), 4);
     const Y = (v) => M.t + ph - ((v - yt.lo) / (yt.hi - yt.lo)) * ph;
     const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label });
@@ -786,6 +731,7 @@ function columnChart(container, { bars, label, height = 240, tipRows, tipTitle =
       return p;
     });
     svg.append(s("line", { x1: M.l, x2: M.l + pw, y1: Y(0), y2: Y(0), class: "baseline" }));
+    if (rule) svg.append(s("line", { x1: M.l, x2: M.l + pw, y1: Y(rule.t), y2: Y(rule.t), class: "rule" }));
     let on = null;
     hoverLayer(svg, {
       positions: bars.map((_, k) => bx(k) + band / 2),
@@ -921,7 +867,7 @@ function csvButton(wrap) {
 /* ---------- Sections ---------- */
 
 // The next month to enter the totals and the fewest holders whose filings would get it there, in
-// order of activity weight. The Overview's latest-update line and the Quality section share it.
+// order of activity weight. Level's next-month block and the Quality tile share it.
 function nextToComplete(m) {
   const active = m.holders.filter((d) => !d.stale);
   const totalA = active.reduce((a, d) => a + d.activity, 0);
@@ -933,48 +879,11 @@ function nextToComplete(m) {
   return { active, totalA, next, missing, need };
 }
 
-// One line under the headline: what the newest IMF update changed, and what the next month waits
-// on. It answers "anything new since I last looked?" without a scroll to Updates and Quality.
-function renderLatest(m, changes) {
-  const e = (changes || []).filter((x) => x.date).at(-1);
-  const { next, need } = nextToComplete(m);
-  const parts = [];
-  if (e) {
-    const a = e.gauge?.after, b = e.gauge?.before;
-    const moves = (e.items || []).map((x) => ({ x, v: x.kind === "revised" ? x.t - x.was : x.kind === "gone" ? -x.was : x.move }))
-      .filter((y) => has(y.v) && Math.abs(y.v) >= 0.05).sort((p, q) => Math.abs(q.v) - Math.abs(p.v));
-    const what = [plural(e.counts?.new ?? 0, "new figure"), e.counts?.revised ? `${e.counts.revised} revised` : null,
-      e.counts?.gone ? `${e.counts.gone} withdrawn` : null].filter(Boolean).join(", ");
-    // Name the filers: the biggest mover if any figure moved; otherwise who filed, so a filing with no change isn't anonymous.
-    const items = e.items || [];
-    const one = (x, v) => `${nameOf(x.code)} ${signed(v)} for ${mLabel(idx(x.month))}`;
-    const names = [...new Set(items.map((x) => nameOf(x.code)))];
-    const listed = names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`
-      : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
-    const big = !items.length ? ""
-      : items.length === 1 ? ` (${moves[0] ? one(items[0], moves[0].v) : `${nameOf(items[0].code)} for ${mLabel(idx(items[0].month))}, no change`})`
-      : moves[0] ? ` (biggest: ${one(moves[0].x, moves[0].v)})`
-      : ` (${listed}, no change)`;
-    const effect = a && b && idx(a.complete) > idx(b.complete) ? `${mLabel(idx(a.complete))} entered the totals`
-      : "nothing entered the totals";
-    parts.push(h("strong", {}, `Latest IMF update, ${DAY.format(dayOf(e.date))}: `), `${what}${big}; ${effect}. `);
-  } else {
-    parts.push(h("strong", {}, "No IMF update recorded yet. "));
-  }
-  if (next !== null) {
-    parts.push(`Next: ${mLabel(next)} enters the totals once `,
-      need.length ? `${need.slice(0, 3).map((d) => d.name).join(", ")}${need.length > 3 ? ` and ${need.length - 3} more` : ""} ${need.length === 1 ? "files" : "file"}. ` : "a few more holders file. ");
-    // What it will do to the headline: the month so far against the one that leaves the window.
-    const so = m.months.get(next), out = m.months.get(next - 12), top = so.contrib[0];
-    if (out) parts.push(`So far it stands at ${signed(so.net)}${top ? ` (${top.d.name} ${signed(top.c)})` : ""}, and it will replace ${signed(out.net)} from ${mLabel(next - 12)}. `);
-  }
-  parts.push(h("a", { href: "#updates" }, "All updates"));
-  put("latest", parts);
-}
-
 // Is the change on the 12 months before out of the ordinary? Measured against every year-on-year
 // change of the 12-month total since net buying took hold (m.turn): bigger than three in four of
-// them is unusual. key: "v" all holders, "x" without SWING.
+// them is unusual. key: "v" all holders, "x" without SWING. No pace: the last 3 months scaled to a
+// year ("Speeding up" / "Slowing", until 2026-12-25) flipped every few months and said little about
+// the next 12.
 const UNUSUAL_Q = 0.75;
 function yearChange(m, key) {
   const at = new Map(m.rolling12.map((p) => [p.i, p[key]]));
@@ -1006,50 +915,6 @@ function headline(m) {
   const x = { r12: r12 - m.sumSwing(c - 11, c), prev12: prev12 - m.sumSwing(c - 23, c - 12), r3: r3 - m.sumSwing(c - 2, c) };
   return { c, r12, prev12, r3, x, buyers, sellers, top2,
     share: gross ? top2.reduce((a, y) => a + y.v, 0) / gross : 0 };
-}
-
-const pillClass = (w) => `pill ${w.icon === "▲" ? "up" : w.icon === "▼" ? "down" : ""}`;
-
-// The answer, first: 12-month net reported buying, and whether its change on the 12 months before is
-// out of the ordinary. It gives no pace: the last 3 months scaled to a year (shown here until
-// 2026-12-25 as "Speeding up" / "Slowing") flipped every few months and said little about the next
-// 12. A small table splits each figure into Turkey's own change and the rest (all holders = Turkey +
-// without Turkey), so a reader sees at once whether one holder's swings make the story, and why
-// "without Turkey" can be the larger number. The trend chart sits beside it.
-function renderHero(m) {
-  const k = headline(m);
-  const chg = yearChange(m, "v"), chgX = yearChange(m, "x");
-  const row = (label, all, x) => h("tr", {}, h("th", { scope: "row" }, label),
-    h("td", {}, signed(all)), h("td", { class: "sw" }, signed(all - x)), h("td", {}, signed(x)));
-  put("hero",
-    h("h2", { class: "hero-label", id: "gauge-h" }, `Net reported buying · 12 months to ${mLabel(k.c)}`),
-    h("p", { class: "hero-value" }, signed(k.r12)),
-    chg ? h("p", { class: "hero-word" },
-      h("span", { class: pillClass(chg) }, `${chg.icon} ${chg.text}`),
-      h("span", {}, `unusual is over ${tonnes(chg.usual)} either way`),
-      chgX && chgX.text !== chg.text ? h("span", {}, `without ${SWING.name}: ${chgX.icon} ${chgX.text}`) : null) : null,
-    h("table", { class: "hero-split" },
-      h("caption", { class: "sr-only" }, `Net reported buying, tonnes: all holders, ${SWING.name}'s own change, and the rest without ${SWING.name}`),
-      h("thead", {}, h("tr", {}, h("td", {}), h("th", { scope: "col" }, "All holders"), h("th", { scope: "col", class: "sw" }, SWING.name),
-        h("th", { scope: "col" }, `Without ${SWING.name}`))),
-      h("tbody", {},
-        row(`12 months to ${MONTH_ONLY.format(asDate(k.c))}`, k.r12, k.x.r12),
-        row("12 months before", k.prev12, k.x.prev12),
-        row("Change", k.r12 - k.prev12, k.x.r12 - k.x.prev12))),
-    h("p", { class: "hero-asof" }, `${mRange(k.c - 11, k.c)} · ${m.active} active holders · IMF IRFCL`));
-}
-
-function stat(label, value, subs = [], cls = null) {
-  return h("div", { class: "stat" },
-    h("p", { class: "stat-label" }, label),
-    h("p", { class: `stat-value${cls ? ` ${cls}` : ""}` }, value),
-    ...subs.filter(Boolean).map((x) => h("p", { class: "stat-sub" }, x)));
-}
-
-function breadthStat(m) {
-  const now = m.breadth.at(-1), then = m.breadth.find((p) => p.i === now.i - 12);
-  return stat("Holders adding gold", `${now.buyers} vs ${now.sellers} cutting`, [`at least ${BREADTH_T} t over 12 months`,
-    then ? delta(now.buyers - then.buyers, `${signedCount(now.buyers - then.buyers)} adding vs a year earlier`, 0.5) : null]);
 }
 
 // The daily IMF job runs at 06:23 UTC. A day counts as missed once its run is this many hours
@@ -1093,217 +958,516 @@ function renderHealth(c) {
   if (!c) return;
   el.hidden = false;
   el.classList.toggle("bad", !c.ok);
-  $("health-long").textContent = c.ok ? `Checked ${c.age} ago` : c.why[0];
-  $("health-short").textContent = c.ok ? c.age.replace("under an hour", "<1 h") : c.why[1];
+  // On a phone the brand shares the row, so the words around the age go (.long in style.css).
+  put("health-text", c.ok ? [h("span", { class: "long" }, "Checked "), c.age.replace("under an hour", "<1 h"), h("span", { class: "long" }, " ago")]
+    : [h("span", { class: "long" }, c.why[0]), h("span", { class: "short" }, c.why[1])]);
   const label = `Daily IMF check: ${c.passed} of ${c.runs} passed; last run ${DAY.format(c.lastT)}, ${c.hhmm} UTC, ${c.result}; `
     + (c.missed.length ? `${plural(c.missed.length, "day")} with no run.` : "no day missed.");
   el.title = label;
   el.setAttribute("aria-label", label);
 }
 
-// The gauge's key numbers, in the order a decision reads them: the last months, the trigger, then
-// how much of the buying rests on two holders (and what is left without them) and how many are adding.
-function renderKpis(m) {
-  const k = headline(m);
-  const last = m.months.get(k.c);
-  put("kpis",
-    stat("Last 3 months", signed(k.r3), [`${mRange(k.c - 2, k.c)} · ${SWING.name} ${signed(k.r3 - k.x.r3)} of it`], tone(k.r3)),
-    stat("Latest complete month", signed(last.net), [`${mLabel(k.c)} · ${last.contrib.slice(0, 2).map(({ d, c }) => `${d.name} ${signed(c)}`).join(", ")}`], tone(last.net)),
-    triggerStat(m),
-    stat("Top two buyers' share", pct(k.share), [`of gross buying: ${k.top2.map((x) => x.d.name).join(" and ")}. The rest net ${signed(k.r12 - k.top2.reduce((a, x) => a + x.v, 0))}`,
-      h("div", { class: "meter", role: "img", "aria-label": `${pct(k.share)} share` }, h("span", { style: `width:${(k.share * 100).toFixed(1)}%` }))]),
-    breadthStat(m));
+/* ---------- The view: what the reader has chosen ---------- */
+
+// x: count without SWING (Turkey); line: the level the tester shows (starts at the owner's trigger);
+// view: the 12-month total or calendar years; years: the range; sort and all: the racks.
+const VIEW = { x: false, line: null, view: "total", years: 0, sort: "w", all: false };
+const basisText = (x = VIEW.x) => (x ? `without ${SWING.name}` : "all holders");
+// A month's net change, and the 12-month totals, on the basis in view.
+const netOf = (mo) => (VIEW.x ? mo.net - mo.swing : mo.net);
+const totals = (m) => { const k = headline(m); return VIEW.x ? { now: k.x.r12, was: k.x.prev12 } : { now: k.r12, was: k.prev12 }; };
+const counted = (m) => (VIEW.x ? m.holders.filter((d) => d.code !== SWING.code) : m.holders);
+
+const mFull = (i) => `${MONTH_LONG.format(asDate(i))} ${yearOf(i)}`;
+const whole = (v) => { const r = Math.round(v); return `${r > 0 ? "+" : r < 0 ? MINUS : ""}${NF0.format(Math.abs(r))}\u00a0t`; };
+const bare = (v) => `${NF0.format(Math.abs(Math.round(v)))}\u00a0t`;
+const and = (a) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a.at(-1)}` : a[0] || "");
+const WORDS = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const THE = new Set(["USA", "GBR", "NLD", "PHL", "DOM", "EZB", "KGZ"]);
+const called = (d) => (THE.has(d.code) ? `the ${d.name}` : d.name);
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+
+/* ---------- Level: the answer, what it is made of, what comes next ---------- */
+
+// One ingot, end on: a trapezoid of width w and height ht standing on (x, y).
+const ingot = (x, y, w, ht) => {
+  const k = w * 0.13, f = (v) => v.toFixed(1);
+  return `M${f(x)} ${f(y)}l${f(k)} ${f(-ht)}h${f(w - 2 * k)}l${f(k)} ${f(ht)}z`;
+};
+
+// The two biggest buyers and what everyone else nets out to; the three add up to the total.
+function layers(m) {
+  const { now } = totals(m);
+  const top = counted(m).filter((d) => (d.w12 ?? 0) > 0).sort((a, b) => b.w12 - a.w12).slice(0, 2);
+  return { now, top, rest: now - top.reduce((a, d) => a + d.w12, 0) };
 }
 
-function renderRolling(m, r, years = 0) {
-  const all = m.rolling12;
-  const pts12 = years ? all.filter((p) => p.i > all.at(-1).i - years * 12) : all;
-  renderTrendPrice(m, r, pts12[0].i, pts12.at(-1).i);
-  const rule = triggerRule();
-  const without = `Without ${SWING.name}`;
-  put("trend-legend", h("span", {}, h("i", { "aria-hidden": "true" }), "All holders"),
-    h("span", {}, h("i", { class: "s2", "aria-hidden": "true" }), without));
-  lineChart($("chart-rolling"), {
-    points: pts12,
-    alt: { points: pts12.map((p) => ({ i: p.i, v: p.x })), cls: "s2" },
-    // Beside the gauge (1,100 px and up) the row is as tall as the gauge card anyway: the chart takes it.
-    height: (W) => (W < 640 ? 230 : matchMedia("(min-width: 1100px)").matches ? 450 : 330),
-    label: `Line chart of 12-month net reported central bank gold buying, ${mLabel(pts12[0].i)} to ${mLabel(pts12.at(-1).i)}, all holders and without ${SWING.name}. Latest ${signed(pts12.at(-1).v)}, ${signed(pts12.at(-1).x)} without ${SWING.name}.`,
-    endLabel: (p) => signed(p.v),
-    bands: m.turn ? [{ from: pts12[0].i, to: m.turn, label: "Net selling, led by European central banks" }] : [],
-    marks: m.marks,
-    rules: rule ? [{ v: rule.t, label: `Your trigger ${signed(rule.t)}` }] : [],
-    flags: journalEntries(),
-    tipRows: (p) => [
-      { value: signed(p.v), label: "12-month net", key: "line" },
-      { value: signed(p.x), label: `without ${SWING.name}`, key: "s2" },
-      { value: signed(m.months.get(p.i).net), label: "that month" },
-      ...journalEntries().filter((e) => e.i === p.i).flatMap((e) => ["sep", { value: "◆", label: e.text, note: true }]),
-    ],
+function renderLevel(m, wgc) {
+  const { now, top, rest } = layers(m), rule = triggerRule();
+  $("level-label").textContent = `Net buying reported by central banks, 12 months to ${mFull(m.complete)}`;
+  put("level-num", whole(now).replace(/\st$/, ""), h("span", {}, "t"));
+
+  // The verdict: how far the total is from the line, and what is left of it without the two
+  // biggest buyers. Without a trigger in journal.json there is no line, so only the second part.
+  const names = and(top.map(called));
+  let text = "";
+  if (rule) {
+    const gap = Math.round(now - rule.t), left = Math.round(rest - rule.t);
+    if (gap >= 0) {
+      text = `${bare(gap)} clear of your line.`;
+      if (top.length === 2) text += left < 0 ? ` Without ${names} it would be ${bare(left)} under.` : ` It clears it without ${names} too.`;
+    } else {
+      const { cur } = triggerRuns(m, { ...rule, ex: VIEW.x });
+      text = `${bare(gap)} under your line${cur ? `, below it since ${mFull(cur.from)}` : ""}.`;
+      if (cur && !cur.counts) text += ` That is month ${cur.n} of the ${rule.months} it takes to count.`;
+    }
+  } else if (top.length === 2) text = `Without ${names} it would be ${whole(rest)}.`;
+  $("verdict").textContent = text || "Nobody added gold.";
+
+  const sw = m.holders.find((d) => d.code === SWING.code)?.w12;
+  const other = whole(VIEW.x ? headline(m).r12 : headline(m).x.r12);
+  put("basis-note", has(sw)
+    ? `${VIEW.x ? `With ${SWING.name}'s ${signed(sw)} it is ${other}.` : `${SWING.name}'s part is ${signed(sw)}; without it, ${other}.`} `
+      + `${SWING.name}'s swings can move the total on their own${rule ? `; your journal reads the line ${rule.ex ? rule.basis : "against all holders"}` : ""}.`
+    : `${SWING.name} isn't in these figures.`);
+  drawStack($("chart-stack"), { now, top, rest }, rule?.t ?? null);
+  renderNext(m);
+  renderWider(m, wgc);
+}
+
+// The 12 months as a stack of ingots, one per tonne: the biggest buyer at the bottom, the second,
+// then everyone else, with the owner's line across it. When everyone else sold on balance, the
+// ingots they took back off the top are hollow; a total below zero is a stack of hollow ones.
+function drawStack(el, { now, top, rest }, line) {
+  const solid = now < 0 ? 0 : Math.round(now), gross = now < 0 ? Math.round(-now) : Math.round(now - Math.min(0, rest));
+  const a = Math.round(top[0]?.w12 ?? 0), b = a + Math.round(top[1]?.w12 ?? 0);
+  const high = Math.max(gross, line ?? 0, 20), across = Math.max(20, Math.ceil(Math.sqrt(high)));
+  const said = now < 0 ? `${bare(now)} sold on balance` : [...top.map((d) => `${d.name} ${whole(d.w12)}`), `everyone else ${whole(rest)}`].join(", ");
+  let drawn = false;
+  mountChart(el, (W) => {
+    const narrow = W < 520, SW = W * (narrow ? 0.6 : 0.69), px = SW / across, py = px * 0.71, rows = Math.ceil(high / across);
+    const M = narrow ? 14 : 18, base = M + rows * py, H = base + 8, Y = (t) => base - (t / across) * py;
+    const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img",
+      "aria-label": `A stack of ingots, one for each tonne: ${said}.${line !== null ? ` Your line is at ${signed(line)}.` : ""}` });
+    const paths = { a1: "", a2: "", b1: "", b2: "", c: "", out: "" };
+    for (let k = 0; k < gross; k++) {
+      const row = Math.floor(k / across), alt = (k * 7 + row * 5) % 11 < 5;
+      const key = k >= solid ? "out" : k < a ? (alt ? "a1" : "a2") : k < b ? (alt ? "b1" : "b2") : "c";
+      paths[key] += ingot((k % across) * px + px * 0.04, base - row * py - 1, px * 0.92, py * 0.82);
+    }
+    const g = s("g", { class: drawn ? null : "rise" });
+    drawn = true;
+    for (const [key, d] of Object.entries(paths)) if (d) g.append(s("path", { d, class: `ingot ${key}` }));
+    svg.append(g, s("path", { d: `M0 ${base + 1}H${SW + 4}`, class: "stack-floor" }));
+
+    // Labels stand beside their layer; the line's label stays on the line and the rest keep clear of it.
+    const gap = narrow ? 21 : 27, x = SW + (narrow ? 12 : 20);
+    const labels = now < 0 ? [{ v: now, t: "sold, net", at: -now / 2 }]
+      : [...top.map((d, k) => ({ v: d.w12, t: d.name, at: k ? (a + Math.min(b, solid)) / 2 : Math.min(a, solid) / 2 })),
+        { v: rest, t: W < 660 ? "others, net" : "everyone else, net", at: rest >= 0 ? (b + solid) / 2 : (solid + gross) / 2 }];
+    for (const l of labels) l.y = Y(l.at);
+    if (line !== null && line >= 0) {
+      const ly = Y(line);
+      svg.append(s("path", { d: `M0 ${ly}H${SW + 6}`, class: "stack-halo" }), s("path", { d: `M0 ${ly}H${SW + 6}`, class: "stack-line" }));
+      const under = labels.filter((l) => l.y > ly), fits = Math.floor((base - ly) / gap);
+      const low = under.sort((p, q) => q.y - p.y).slice(0, fits), up = labels.filter((l) => !low.includes(l));
+      let y = ly; for (const l of low.sort((p, q) => p.y - q.y)) y = l.y = Math.max(l.y, y + gap);
+      y = ly; for (const l of up.sort((p, q) => q.y - p.y)) y = l.y = Math.min(l.y, y - gap);
+      labels.push({ v: line, t: "your line", y: ly, strong: true });
+    } else {
+      let y = Infinity; for (const l of labels.sort((p, q) => q.y - p.y)) y = l.y = Math.min(l.y, y - gap);
+    }
+    for (const l of labels) {
+      const big = l.strong && !narrow;
+      svg.append(s("text", { x, y: l.y, "dominant-baseline": "middle" },
+        s("tspan", { class: `lvl${l.strong ? " strong" : ""}`, "font-size": big ? 25 : narrow ? 16 : 19 }, whole(l.v)),
+        s("tspan", { class: "lvl-cap", dx: narrow ? 6 : 9, "font-size": narrow ? 13 : 14 }, l.t)));
+    }
+    return svg;
   });
-  const shown = m.marks.filter((mk) => mk.i >= pts12[0].i);
-  const flagged = journalEntries().filter((e) => e.i >= pts12[0].i && e.i <= pts12.at(-1).i).length;
-  put("marks-key", shown.map((mk) => h("li", {}, h("span", { class: "n", "aria-hidden": "true" }, String(mk.n)), h("span", {}, mk.text))),
-    rule ? h("li", {}, h("span", { class: "n key-rule", "aria-hidden": "true" }), h("span", {},
-      `Dashed line: your trigger, ${signed(rule.t)} over 12 months, read against the ${rule.ex ? `line without ${SWING.name}` : "line for all holders"}`,
-      rule.months > 1 ? ` for ${rule.months} months in a row` : "", flagged ? `; ◆ ${plural(flagged, "journal entry", "journal entries")}` : "", " (", h("a", { href: "#journal" }, "Journal"), ").")) : null);
+}
+
+// The month being filed now: how much of it is in, what it stands at, the month it pushes out of
+// the 12, and where the total would land if the holders it waits on filed what they filed last.
+function renderNext(m) {
+  const { next, need } = nextToComplete(m);
+  if (next === null) { put("next", h("h2", {}, "Nothing pending"), h("p", { class: "small" }, `Every month to ${mFull(m.newest)} is complete.`)); return; }
+  const mo = m.months.get(next), out = m.months.get(next - 12), { now } = totals(m), month = MONTH_LONG.format(asDate(next));
+  const again = need.reduce((a, d) => a + (VIEW.x && d.code === SWING.code ? 0 : m.change(d, d.last) ?? 0), 0);
+  const then = now - netOf(out) + netOf(mo) + again, move = then - now, big = mo.contrib[0];
+  let what = `It replaces ${signed(netOf(out))} from last ${month}.`;
+  if (need.length) {
+    const who = need.length > 3 ? `the ${need.length} holders it waits on` : and(need.map((d) => called(d)));
+    what += ` If ${who} ${need.length === 1 ? "files" : "file"} the same as last time (${signed(again)}) and nobody else moves, the 12-month total `
+      + `${Math.abs(move) < 5 ? "holds at" : move < 0 ? "drops to" : "rises to"} about ${whole(then)}`
+      + (big && !(VIEW.x && big.d.code === SWING.code) && Math.sign(big.c) === Math.sign(move) && Math.abs(move) >= 5 && Math.abs(big.c) >= Math.abs(move) / 2 ? `; ${called(big.d)} alone filed ${signed(big.c)}` : "") + ".";
+  }
+  // Leaving Turkey out must not hide a big Turkish month that is already filed.
+  const sw = mo.contrib.find((y) => y.d.code === SWING.code)?.c;
+  if (VIEW.x && has(sw) && Math.abs(sw) >= 10) {
+    const all = headline(m).r12 - out.net + mo.net + again;
+    what += ` ${SWING.name} filed ${signed(sw)}: counting it, the total would go from ${whole(headline(m).r12)} to about ${whole(all)}.`;
+  }
+  put("next",
+    h("h2", {}, `${month} so far: ${signed(netOf(mo))}, ${basisText()}`),
+    h("div", { class: "filed", role: "img", "aria-label": `${pct(mo.coverage)} filed; the month counts at ${pct(COVERAGE_MIN)}` },
+      h("i", { style: `width:${(mo.coverage * 100).toFixed(1)}%` }), h("b", { style: `left:${COVERAGE_MIN * 100}%` })),
+    h("div", { class: "ends", "aria-hidden": "true" }, h("span", {}, `${pct(mo.coverage)} filed`), h("span", {}, `counts at ${pct(COVERAGE_MIN)}`)),
+    h("p", { class: "small" }, what));
+}
+
+// The WGC's estimate of all buying against the filings read here, quarter by quarter and year by year.
+function wgcCompare(m, wgc) {
+  const qs = Object.entries(wgc?.quarterly || {}).filter(([q, v]) => /^\d{4}-Q[1-4]$/.test(q) && Number.isFinite(v?.[0]))
+    .map(([q, [v, from]]) => ({ q, i: qIdx(q), v, from })).sort((a, b) => a.i - b.i);
+  const ys = Object.entries(wgc?.annual || {}).filter(([y, v]) => /^\d{4}$/.test(y) && Number.isFinite(v?.[0]))
+    .map(([y, [v, from]]) => ({ y: Number(y), v, from })).sort((a, b) => a.y - b.y);
+  for (const x of qs) x.rep = x.i <= m.complete && x.i - 2 > m.first ? m.sumNet(x.i - 2, x.i) : null;
+  for (const x of ys) { const yr = m.years.find((z) => z.i === x.y && !z.partial); x.rep = yr ? yr.v : null; }
+  const both = qs.filter((x) => x.rep !== null), last4 = both.slice(-4), prev4 = both.slice(-8, -4);
+  const sum = (a) => ({ est: a.reduce((t, x) => t + x.v, 0), rep: a.reduce((t, x) => t + x.rep, 0) });
+  const now = last4.length === 4 ? sum(last4) : null, was = prev4.length === 4 ? sum(prev4) : null;
+  // Percentage changes only mean something from a positive base.
+  const chg = now && was && was.est > 0 && was.rep > 0 ? { est: now.est / was.est - 1, rep: now.rep / was.rep - 1 } : null;
+  const pairs = ys.filter((x) => x.rep !== null).map((x, k, a) => (k && a[k - 1].y === x.y - 1 ? (x.v > a[k - 1].v) === (x.rep > a[k - 1].rep) : null)).filter((x) => x !== null);
+  return { qs, ys, both, last4, now, was, chg, agree: pairs.length >= 5 ? { n: pairs.filter(Boolean).length, of: pairs.length } : null };
+}
+// The share not in the filings only means something when reported buying lies between zero and the
+// estimate. Turkey's sales made it −70 t in Q1 2026 (a "222%" share) and 2017's filings beat the
+// estimate (a "0%" that was really −27%): those show a dash.
+const unfiledShare = (est, rep) => (est > 0 && rep >= 0 && rep <= est ? 1 - rep / est : null);
+const unfiledText = (est, rep) => { const u = unfiledShare(est, rep); return u === null ? "–" : pct(u); };
+
+function renderWider(m, wgc) {
+  const c = wgcCompare(m, wgc);
+  if (!c.now) { put("wider"); return; }
+  const flat = (v) => Math.abs(v) < 0.005, dir = (v) => (flat(v) ? "unchanged" : `${v > 0 ? "up" : "down"} ${pct(Math.abs(v))}`);
+  const split = c.chg && !flat(c.chg.est) && !flat(c.chg.rep) && (c.chg.est > 0) !== (c.chg.rep > 0);
+  const u = unfiledShare(c.now.est, c.now.rep), u0 = c.was && unfiledShare(c.was.est, c.was.rep);
+  const row = (label, v, d) => h("tr", {}, h("th", { scope: "row" }, label), h("td", {}, whole(v)), c.chg ? h("td", {}, dir(d)) : null);
+  let note = `Four quarters to ${mFull(c.last4.at(-1).i)}${c.chg ? " against the four before" : ""}, all holders.`;
+  if (u !== null && has(u0)) {
+    note += ` The filings now cover ${pct(1 - u)} of the estimate, ${Math.round(u * 100) === Math.round(u0 * 100) ? "as before" : `${u < u0 ? "up" : "down"} from ${pct(1 - u0)}`}`
+      + (split ? (c.chg.rep > 0 ? ", so they can rise without more buying." : ", so they can fall without less buying.") : ".");
+  } else if (u !== null) note += ` The filings cover ${pct(1 - u)} of the estimate.`;
+  put("wider", h("div", { class: "wider" },
+    h("h2", {}, !c.chg ? "Against the wider estimate" : split ? "The wider estimate points the other way" : flat(c.chg.est) || flat(c.chg.rep) ? "Against the wider estimate" : "The wider estimate moved the same way"),
+    h("table", {}, h("caption", {}, note), h("tbody", {},
+      row("Filed with the IMF", c.now.rep, c.chg?.rep), row("Estimated in all by the World Gold Council", c.now.est, c.chg?.est)))));
+}
+
+/* ---------- History: the 12-month total since 2000, and the line tester ---------- */
+
+function renderHistory(m, r, dragging = false) {
+  const all = m.rolling12.map((p) => ({ i: p.i, v: VIEW.x ? p.x : p.v, o: VIEW.x ? p.v : p.x }));
+  const pts = VIEW.years ? all.filter((p) => p.i > all.at(-1).i - VIEW.years * 12) : all;
+  const since = m.turn ?? all[0].i, after = all.filter((p) => p.i >= since), before = all.filter((p) => p.i < since);
+  const clean = m.turn !== null && after.every((p) => p.v > 0) && before.filter((p) => p.v < 0).length > before.length / 2;
+  $("history-h").textContent = clean ? `Sellers until ${yearOf(m.turn)}, buyers ever since` : "Net buying since 2000";
+  const rule = VIEW.line === null ? null : { t: VIEW.line, ex: VIEW.x, months: triggerRule()?.months ?? 1 };
+  const isYear = VIEW.view === "year", part = m.years.at(-1);
+  $("history-sub").textContent = isYear
+    ? `Net reported buying in each calendar year, in tonnes, ${basisText()}.${part.partial ? ` ${part.i} is ${mRange(part.a, part.b)}.` : ""}`
+    : `Net reported buying over each 12 months, in tonnes, ${basisText()}. The average since ${yearOf(since)} is ${whole(mean(after.map((p) => p.v)))}.${rule ? " Pale bands are the months it sat below the line." : ""}`;
+  if (isYear) drawYears(m, rule); else drawHistory(m, r, pts, since, rule);
+  renderTester(m, r, rule);
+  if (dragging) return; // the slider only moves the line: leave the table (and its open state) alone
+
   const yearly = all.filter((p) => p.i % 12 === 11 || p.i === all.at(-1).i).reverse();
-  $("table-rolling").replaceChildren(tableDetails("Show as a table",
-    table("12-month net reported buying, at each December and the latest month", ["Month", "12-month net", without],
-      yearly.map((p) => [mLabel(p.i), sv(p.v), sv(p.x)]), { scroll: true })));
+  const net = (y) => (VIEW.x ? y.v - m.sumSwing(y.a, y.b) : y.v);
+  put("table-history", tableDetails("Show as a table", isYear
+    ? table(`Net reported change per year, ${basisText()}, with the biggest buyers and sellers`, ["Year", "Net change", "Biggest buyers", "Biggest sellers"],
+      m.years.slice().reverse().map((y) => [yearTitle(y), sv(net(y)),
+        y.per.filter((q) => q.v > 0).slice(0, 3).map((q) => `${q.d.name} ${signed(q.v)}`).join(", ") || "–",
+        y.per.filter((q) => q.v < 0).slice(-3).reverse().map((q) => `${q.d.name} ${signed(q.v)}`).join(", ") || "–"]), { scroll: true })
+    : table("12-month net reported buying, at each December and the latest month", ["Month", cap(basisText()), cap(basisText(!VIEW.x))],
+      yearly.map((p) => [mLabel(p.i), sv(p.v), sv(p.o)]), { scroll: true })));
 }
 
-// The implied gold price under the trend, over exactly the same months, so the two read as one
-// picture without a second y-axis on the same chart.
-function renderTrendPrice(m, r, x0, x1) {
-  const box = $("trend-price");
-  const pp = r ? r.price.filter((p) => p.i >= x0 && p.i <= x1) : [];
-  box.hidden = pp.length < 2;
-  if (box.hidden) return;
-  const r12 = new Map(m.rolling12.map((p) => [p.i, p.v]));
-  lineChart($("chart-trend-price"), {
-    points: pp,
-    domain: [x0, x1],
-    height: (W) => (W >= 640 ? 110 : 90),
-    cls: "ink", // neutral: amber is the trend's "without Turkey" line right above
-    fmtTick: usdTick,
-    endLabel: (p) => usd(p.v),
-    label: `Line chart of the gold price implied by IMF data, ${mLabel(pp[0].i)} to ${mLabel(pp.at(-1).i)}, on the same months as the trend above.`,
-    tipRows: (p) => [{ value: usd(p.v), label: "per ounce", key: "ink" }, { value: String(p.n), label: "holders in the median" },
-      ...(r12.has(p.i) ? [{ value: signed(r12.get(p.i)), label: "12-month net buying", key: "line" }] : [])],
-  });
-}
+const historyH = (W) => (W >= 760 ? 330 : W >= 520 ? 290 : 220);
 
-function wireTrendRange(m, r) {
-  const years = [0, 5, 10].includes(Number(params.get("range"))) ? Number(params.get("range")) : 0;
-  if (years) renderRolling(m, r, years);
-  wireSeg("trend-range", years, (v) => { renderRolling(m, r, Number(v)); setParam("range", v); });
-}
+function drawHistory(m, r, pts, since, rule) {
+  const price = new Map((r?.price || []).map((p) => [p.i, p]));
+  const runs = rule ? triggerRuns(m, rule).runs.filter((x) => x.to >= since) : [];
+  // A note sits on the month it was written in, or on the last complete one until that month is.
+  const notes = journalEntries().filter((e) => e.i >= pts[0].i).map((e) => ({ ...e, p: pts.findLast((q) => q.i <= e.i) }));
+  mountChart($("chart-history"), (W, tip) => {
+    const x0 = pts[0].i, x1 = pts.at(-1).i, wide = W >= 640;
+    const M = { l: 50, r: 10 }, pw = W - M.l - M.r;
+    const X = (i) => M.l + ((i - x0) / (x1 - x0)) * pw;
 
-// The header: mark the group in view in the tab row and the card in view in the Sections menu (on a
-// phone the Sections button names it), keep that tab visible in the row, show arrows and fades where
-// the row has more tabs, let the mouse wheel scroll the row, and place the menu under its button.
-function scrollSpy() {
-  const wrap = $("tabs-wrap");
-  const nav = wrap.querySelector(".tabs");
-  const menu = $("sections-menu");
-  const btn = $("sections-btn");
-  const tabs = [...nav.querySelectorAll("a")];
-  const items = [...menu.querySelectorAll("a")];
-  const instant = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Event names stand above the plot, each on its own line down to it. A name sits left of its
+    // line when it fits, and one row higher than any line it would otherwise cross.
+    const ev = wide ? m.marks.filter((k) => k.i >= x0 && k.i <= x1).map((k) => {
+      const text = `${k.short}, ${mLabel(k.i)}`, w = text.length * 6.7 + 8, x = X(k.i), left = x - w >= 0;
+      return { ...k, text, x, left, a: left ? x - w : x, b: left ? x : x + w, row: 0 };
+    }) : [];
+    for (let pass = 0; pass < 12; pass++) {
+      for (const e of ev) for (const f of ev) {
+        if (e === f || e.b <= f.a || e.a >= f.b) continue;
+        if (f.x > e.a && f.x < e.b && e.row <= f.row) e.row = f.row + 1; else if (e.row === f.row) e.row++;
+      }
+    }
+    const rows = Math.max(0, ...ev.map((e) => e.row + 1));
+    const top = rows ? rows * 22 + 6 : 12, ph = historyH(W), bot = top + ph;
+    const strip = pts.some((p) => price.has(p.i)) ? { y: bot + 52, h: 48 } : null;
+    const H = strip ? strip.y + strip.h + 6 : bot + 28;
+    const yt = niceTicks(Math.min(0, ...pts.map((p) => p.v)), Math.max(0, ...pts.map((p) => p.v), rule?.t ?? 0), wide ? 6 : 4);
+    const Y = (v) => top + ((yt.hi - v) / (yt.hi - yt.lo)) * ph, zero = Y(0);
+    const last = pts.at(-1);
+    const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img",
+      "aria-label": `12-month net reported central bank gold buying, ${basisText()}, ${mLabel(x0)} to ${mLabel(x1)}. Latest ${signed(last.v)}.${rule ? ` The line is at ${signed(rule.t)}.` : ""}` });
 
-  // Which sides of the row still have tabs: data-more="start end" drives the fades and arrows.
-  const edges = () => {
-    const more = [];
-    if (nav.scrollLeft > 1) more.push("start");
-    if (nav.scrollLeft < nav.scrollWidth - nav.clientWidth - 1) more.push("end");
-    wrap.dataset.more = more.join(" ");
-  };
-  nav.addEventListener("scroll", edges, { passive: true });
-  addEventListener("resize", edges);
-  document.fonts?.ready.then(edges); // tab widths change when the web font arrives
-  edges();
-  // A mouse wheel scrolls vertically; over the row that would scroll the page, so turn it sideways.
-  // A real horizontal gesture (trackpad, shift+wheel) is left to the browser.
-  nav.addEventListener("wheel", (ev) => {
-    if (nav.scrollWidth <= nav.clientWidth || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
-    ev.preventDefault();
-    nav.scrollBy({ left: ev.deltaY * (ev.deltaMode === 1 ? 16 : 1), behavior: "auto" });
-  }, { passive: false });
-  for (const arrow of wrap.querySelectorAll(".tabs-arrow")) {
-    arrow.addEventListener("click", () => nav.scrollBy({ left: Number(arrow.dataset.dir) * nav.clientWidth * 0.7, behavior: instant() ? "auto" : "smooth" }));
-  }
+    for (const x of runs) {
+      const a = Math.max(M.l, X(Math.max(x.from, since) - 0.5)), b = Math.min(M.l + pw, X(x.to + 0.5));
+      if (b > a) svg.append(s("rect", { x: a, y: top, width: Math.max(b - a, 2), height: zero - top, class: "below" }));
+    }
+    for (const v of yt.ticks) {
+      svg.append(s("line", { x1: M.l, x2: M.l + pw, y1: Y(v), y2: Y(v), class: v === 0 ? "baseline" : "gridline" }));
+      if (!rule || Math.abs(Y(v) - Y(rule.t)) >= 15) svg.append(s("text", { x: M.l - 9, y: Y(v), class: "tick", "text-anchor": "end", "dominant-baseline": "middle" }, tickSigned(v)));
+    }
+    yearAxis(svg, x0, x1, X, bot + 2);
 
-  // The menu is a native popover (top layer, Escape and outside clicks close it); it only needs
-  // placing under its button, and closing when a card is picked.
-  menu.addEventListener("toggle", (ev) => {
-    const open = ev.newState === "open";
-    btn.setAttribute("aria-expanded", String(open));
-    if (!open) return;
-    const b = btn.getBoundingClientRect();
-    menu.style.top = `${Math.round(b.bottom + 6)}px`;
-    menu.style.right = `${Math.max(12, Math.round(document.documentElement.clientWidth - b.right))}px`;
-  });
-  menu.addEventListener("click", (ev) => { if (ev.target.closest("a")) menu.hidePopover(); });
-
-  // Of the cards inside the band near the top of the viewport, the first in page order is the one
-  // being read, and its group is the tab. A set, not the last entry: the observer only reports
-  // crossings, so a card that stays in the band must not be forgotten when a neighbour leaves it.
-  const cards = [...document.querySelectorAll("main .group > section[id]")];
-  const mark = (a, on) => (on ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
-  let current = null;
-  const inBand = new Set();
-  const activate = (card) => {
-    if (card === current) return;
-    current = card;
-    const group = `#${card.closest(".group").id}`, href = `#${card.id}`;
-    for (const a of tabs) mark(a, a.getAttribute("href") === group);
-    for (const a of items) mark(a, a.getAttribute("href") === href);
-    const tab = tabs.find((a) => a.getAttribute("href") === group);
-    const item = items.find((a) => a.getAttribute("href") === href);
-    $("menu-current").textContent = item?.firstChild?.textContent.trim() || tab?.textContent || "";
-    // Centre the tab in the row, unless the pointer is on the row: then the reader is browsing it.
-    if (tab && !nav.matches(":hover")) nav.scrollTo({ left: tab.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2, behavior: "auto" });
-  };
-  // At the bottom of the page the last groups can never reach the band, so there the last card on
-  // screen is the one being read. A click on a tab or a menu entry marks its target at once, and the
-  // observer waits until the reader scrolls by hand again (the jump itself fires observer updates).
-  let pinned = false;
-  const atBottom = () => scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-  const update = () => {
-    if (pinned) return;
-    const seen = atBottom() ? cards.filter((c) => !c.hidden && c.getBoundingClientRect().top < innerHeight - 40).at(-1) : null;
-    const first = seen || cards.find((c) => inBand.has(c));
-    if (first) activate(first);
-  };
-  const io = new IntersectionObserver((entries) => {
-    // A card with only a sliver in the band doesn't count: it is the one just scrolled past.
-    for (const e of entries) { if (e.isIntersecting && e.intersectionRect.height >= 8) inBand.add(e.target); else inBand.delete(e.target); }
-    update();
-  }, { rootMargin: "-80px 0px -65% 0px", threshold: [0, 0.01, 0.05, 0.1, 0.25, 0.5, 1] });
-  for (const c of cards) io.observe(c);
-  addEventListener("scroll", () => { if (atBottom()) update(); }, { passive: true });
-  for (const a of [...tabs, ...items]) {
-    a.addEventListener("click", () => {
-      const el = document.getElementById(a.getAttribute("href").slice(1));
-      const card = el?.matches(".group") ? el.querySelector(":scope > section") : el;
-      if (card) { activate(card); pinned = true; }
+    // Above zero solid gold, below it ice: one area drawn twice, each kept to its side of zero.
+    const line = pts.map((p, k) => `${k ? "L" : "M"}${X(p.i).toFixed(1)} ${Y(p.v).toFixed(1)}`).join("");
+    const area = `${line}L${X(x1).toFixed(1)} ${zero}L${X(x0).toFixed(1)} ${zero}Z`;
+    svg.append(s("defs", {}, s("clipPath", { id: "clip-in" }, s("rect", { x: 0, y: 0, width: W, height: zero })),
+      s("clipPath", { id: "clip-out" }, s("rect", { x: 0, y: zero, width: W, height: Math.max(0, H - zero) }))),
+      s("g", { "clip-path": "url(#clip-out)" }, s("path", { d: area, class: "area sold" }), s("path", { d: line, class: "line sell thin" })),
+      s("path", { d: area, class: "area solid", "clip-path": "url(#clip-in)" }));
+    for (const e of ev) {
+      const ly = top - 6 - e.row * 22;
+      svg.append(s("line", { x1: e.x, x2: e.x, y1: ly - 14, y2: bot, class: "event" }),
+        s("text", { x: e.x + (e.left ? -7 : 7), y: ly - 3, class: "event-label", "text-anchor": e.left ? "end" : "start" }, e.text));
+    }
+    if (rule) {
+      const ly = Y(rule.t), text = rule.t === triggerRule()?.t ? "Your line" : "The line you are testing", w = text.length * 7.4 + 8;
+      svg.append(s("line", { x1: M.l, x2: M.l + pw, y1: ly, y2: ly, class: "rule" }),
+        s("text", { x: M.l - 9, y: ly, class: "tick strong", "text-anchor": "end", "dominant-baseline": "middle" }, tickSigned(rule.t)));
+      // Named on the line only where the gold stays clear of the words.
+      if (pts.filter((p) => X(p.i) <= M.l + w).every((p) => Y(p.v) > ly || Y(p.v) < ly - 26)) svg.append(s("text", { x: M.l, y: ly - 8, class: "rule-label" }, text));
+    }
+    // Notes hang a little above the line, clear of the dot that marks the latest month.
+    for (const { p } of notes) {
+      const x = X(p.i), y = Y(p.v) - 24;
+      svg.append(s("line", { x1: x, x2: x, y1: y, y2: Y(p.v), class: "event" }), s("path", { d: `M${x},${y - 7}L${x + 6},${y}L${x},${y + 7}L${x - 6},${y}Z`, class: "flag" }));
+    }
+    // The gold price the filings imply, over exactly the same months, on its own scale below.
+    let PY = null;
+    if (strip) {
+      const pp = pts.filter((p) => price.has(p.i)).map((p) => price.get(p.i)), hi = Math.max(...pp.map((p) => p.v));
+      PY = (v) => strip.y + strip.h - (v / hi) * (strip.h - 4);
+      svg.append(s("text", { x: M.l, y: strip.y - 6, class: "event-label" }, wide ? "Gold price implied by the filings, US$ an ounce" : "Implied gold price, US$/oz"),
+        s("text", { x: M.l + pw, y: strip.y - 6, class: "end-label", "text-anchor": "end" }, usd(pp.at(-1).v)),
+        s("line", { x1: M.l, x2: M.l + pw, y1: strip.y + strip.h, y2: strip.y + strip.h, class: "gridline" }),
+        s("path", { d: pp.map((p, k) => `${k ? "L" : "M"}${X(p.i).toFixed(1)} ${PY(p.v).toFixed(1)}`).join(""), class: "line ink thin" }));
+    }
+    const cross = s("line", { y1: top, y2: strip ? strip.y + strip.h : bot, class: "cross", visibility: "hidden" });
+    const hot = s("circle", { r: 5.5, cx: X(last.i), cy: Y(last.v), class: "dot solid" });
+    svg.append(cross, hot);
+    hoverLayer(svg, {
+      positions: pts.map((p) => X(p.i)),
+      show(k) {
+        const p = pts[k], x = X(p.i);
+        cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible");
+        hot.setAttribute("cx", x); hot.setAttribute("cy", Y(p.v));
+        const near = [...m.marks.filter((q) => q.i === p.i).map((q) => q.text), ...notes.filter((e) => e.p === p).map((e) => `${DAY.format(dayOf(e.date))}: ${e.text}`)];
+        fillTip(tip, `12 months to ${mLabel(p.i)}`, [
+          { value: signed(p.v), label: basisText(), key: p.v >= 0 ? "buy" : "sell" },
+          { value: signed(p.o), label: basisText(!VIEW.x) },
+          { value: signed(netOf(m.months.get(p.i))), label: "that month alone" },
+          ...(price.has(p.i) ? [{ value: usd(price.get(p.i).v), label: `an ounce, from ${plural(price.get(p.i).n, "holder")}`, key: "ink" }] : []),
+          ...near.flatMap((t) => ["sep", { value: "", label: t, note: true }])]);
+        placeTip(tip, $("chart-history"), x, Y(p.v));
+      },
+      hide() { cross.setAttribute("visibility", "hidden"); hot.setAttribute("cx", X(last.i)); hot.setAttribute("cy", Y(last.v)); tip.hidden = true; },
     });
+    return svg;
+  });
+}
+
+function drawYears(m, rule) {
+  const last = m.years.at(-1).i, ys = m.years.filter((y) => !VIEW.years || y.i > last - VIEW.years);
+  const net = (y) => (VIEW.x ? y.v - m.sumSwing(y.a, y.b) : y.v);
+  columnChart($("chart-history"), {
+    bars: ys.map((y) => ({ i: y.i, v: net(y), faded: y.partial, y })),
+    axis: "years", rule, maxBar: 44, fmtTick: tickSigned,
+    height: (W) => historyH(W) + 60,
+    label: `Net reported central bank gold buying per calendar year, ${basisText()}, ${ys[0].i} to ${last}.`,
+    tipTitle: (b) => yearTitle(b.y),
+    tipRows: (b) => [{ value: signed(b.v), label: basisText(), key: b.v >= 0 ? "buy" : "sell" }, "sep",
+      ...b.y.per.filter((q) => q.v > 0).slice(0, 3).map((q) => ({ value: signed(q.v), label: q.d.name, key: "buy" })),
+      ...b.y.per.filter((q) => q.v < 0).slice(-1).map((q) => ({ value: signed(q.v), label: q.d.name, key: "sell" }))],
+  });
+}
+
+// What a line at another level would have done: how often the total dropped below it since net
+// buying took hold, and where gold was a year after each drop.
+function renderTester(m, r, rule) {
+  const own = triggerRule();
+  $("tester").hidden = !own || !rule;
+  if (!own || !rule) return;
+  $("line-out").textContent = whole(rule.t);
+  $("line").setAttribute("aria-valuetext", `${whole(rule.t)} over 12 months`);
+  $("line-reset").disabled = rule.t === own.t;
+  const since = m.turn ?? m.rolling12[0].i, { runs, now } = triggerRuns(m, rule);
+  // The run that net buying opened in was never a drop below the line, so it isn't a call.
+  const times = runs.filter((x) => x.counts && x.from > since), later = new Map(afterCrossing(m, r, rule, times).map((x) => [x.from, x.chg]));
+  const known = [...later.values()].filter(has), up = known.filter((v) => v > 0).length;
+  const months = m.rolling12.filter((p) => p.i >= since), below = months.filter((p) => (VIEW.x ? p.x : p.v) < rule.t).length;
+  const parts = [h("p", {}, "It would have called you back ", h("strong", {}, times.length ? (times.length === 1 ? "once" : `${times.length} times`) : "at no point"),
+    ` since ${mFull(since)}`, below ? `, and sat below for ${below} of ${months.length} months.` : ".",
+    known.length ? ` A year after ${known.length === 1 ? "it" : "each"}, gold was higher in ${up} of ${plural(known.length, "case")}.` : "")];
+  if (times.length) {
+    const shown = times.slice().reverse().slice(0, 5);
+    parts.push(h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col", class: "l" }, "Below the line"), h("th", { scope: "col" }, "Lowest"), h("th", { scope: "col" }, "Gold, a year on"))),
+      h("tbody", {}, shown.map((x) => h("tr", {}, h("th", { scope: "row", class: "l" }, x.to === now.i ? `Since ${mLabel(x.from)}` : x.from === x.to ? mLabel(x.from) : mRange(x.from, x.to)),
+        h("td", {}, whole(x.low.v)), h("td", {}, has(later.get(x.from)) ? `${later.get(x.from) > 0 ? "+" : ""}${pct(later.get(x.from))}` : "too soon"))))));
+    if (times.length > shown.length) parts.push(h("p", { class: "small" }, `${times.length - shown.length} earlier, listed under `, h("a", { href: "#journal" }, "past crossings"), "."));
   }
-  const unpin = () => { pinned = false; };
-  for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(type, (e) => { if (!e.target.closest?.(".tabs, .menu")) unpin(); }, { passive: true });
+  put("tester-body", parts);
+  put("tester-note", rule.t === own.t
+    ? (triggerIsPlaceholder() ? `${whole(own.t)} is still the placeholder from launch, not a level you chose. ` : "")
+      + "A level that fits a handful of past drops says little about the next one: decide first what you would do below it."
+    : `To keep it, change "t" to ${rule.t} in data/journal.json${triggerIsPlaceholder() ? " and delete the \"placeholder\" line" : ""}. Your alerts follow that file, not this slider.`);
+}
+
+function wireTester(m, r) {
+  const own = triggerRule(), el = $("line");
+  if (!own) return;
+  if (own.t % 10) el.step = "1"; // the owner's level must be a stop on the slider
+  if (own.t < 0) el.min = String(Math.floor(own.t / 10) * 10);
+  if (own.t > 400) el.max = String(Math.ceil(own.t / 100) * 100 + 100);
+  el.value = String(own.t);
+  let queued = false;
+  const go = () => { queued = false; VIEW.line = Number(el.value); renderHistory(m, r, true); };
+  el.addEventListener("input", () => { if (!queued) { queued = true; requestAnimationFrame(go); } });
+  $("line-reset").addEventListener("click", () => { el.value = String(own.t); VIEW.line = own.t; renderHistory(m, r, true); });
+}
+
+/* ---------- Who: what moved the total, and the racks ---------- */
+
+function renderMoved(m) {
+  const { now, was } = totals(m), diff = now - was, dir = Math.sign(diff);
+  const by = counted(m).map((d) => ({ d, v: (d.w12 ?? 0) - (d.p12 ?? 0) })).filter((x) => Math.abs(x.v) >= 0.05).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  const lead = by.find((x) => Math.sign(x.v) === dir) || by[0];
+  if (!lead) { $("who-h").textContent = "Nobody moved the total"; $("who").hidden = true; return; }
+  const n0 = now - (lead.d.w12 ?? 0), n1 = was - (lead.d.p12 ?? 0), left = n0 - n1, name = called(lead.d);
+  const alone = Math.abs(diff) >= 10 && (Math.sign(left) !== dir || Math.abs(left) <= Math.abs(diff) / 4);
+  $("who-h").textContent = Math.abs(diff) < 10 ? "The total barely moved in a year"
+    : alone ? `${cap(name)} is why the total ${dir > 0 ? "rose" : "fell"}` : `${cap(name)} moved the total most`;
+  const usual = yearChange(m, VIEW.x ? "x" : "v");
+  $("who-sub").textContent = `Leave ${name} out and the 12 months come to ${whole(n0)}, against ${whole(n1)} a year earlier. `
+    + (usual ? `The whole change, ${whole(diff)}, is ${usual.icon === "●" ? `ordinary: unusual starts at ${bare(usual.usual)}` : `unusual: three in four since ${yearOf(usual.start)} were under ${bare(usual.usual)}`}.` : "");
+
+  // The bridge from a year ago to now: the biggest shifts one by one, the rest together.
+  const big = by.filter((x) => Math.abs(x.v) >= Math.max(5, Math.abs(by[0].v) / 8)).slice(0, 6);
+  const rest = diff - big.reduce((a, x) => a + x.v, 0);
+  const steps = [...big.map((x) => ({ n: x.d.name, v: x.v })), ...(Math.abs(rest) >= 0.5 ? [{ n: "All others", v: rest }] : [])].sort((a, b) => b.v - a.v);
+  let run = was, lo = Math.min(0, was, now), hi = Math.max(0, was, now);
+  for (const x of steps) { x.a = run; run += x.v; x.b = run; lo = Math.min(lo, run); hi = Math.max(hi, run); }
+  const row = (n, v, a, b, cls, sum) => h("div", { class: sum ? "sum" : null }, h("span", {}, n),
+    h("span", { class: "track", "aria-hidden": "true" }, h("i", { class: cls, style: `left:${(((Math.min(a, b) - lo) / (hi - lo)) * 100).toFixed(2)}%;width:${((Math.abs(b - a) / (hi - lo)) * 100).toFixed(2)}%` })),
+    h("span", {}, whole(v)));
+  put("bridge", row("A year ago", was, 0, was, "was", true), steps.map((x) => row(x.n, x.v, x.a, x.b, x.v > 0 ? "in" : "out")), row("Now", now, 0, now, "now", true));
+
+  // The holder behind it, month by month.
+  const bars = [];
+  for (let i = m.win.from; i <= m.win.to; i++) bars.push({ i, v: m.change(lead.d, i) ?? 0, label: MONTH_ONLY.format(asDate(i))[0] });
+  $("mover-h").textContent = `${cap(name)}'s filings, month by month`;
+  columnChart($("chart-mover"), { bars, axis: "labels", height: (W) => (W < 420 ? 126 : 158), maxBar: 40, label: `${lead.d.name}'s reported change each month, ${mRange(m.win.from, m.win.to)}, tonnes.`,
+    tipRows: (b) => [{ value: signed(b.v), label: "reported change", key: b.v >= 0 ? "buy" : "sell" }] });
+  let k = bars.length - 1; while (k > 0 && bars[k].v > bars[k - 1].v) k--;
+  const text = [];
+  if (bars.length - k >= 4) text.push(`${cap(name)}'s monthly figure has risen every month since ${MONTH_LONG.format(asDate(bars[k].i))}.`);
+  if (lead.v > 0) text.push(`The filings can't show whether ${name} is buying more or reporting more of what it buys.`);
+  const opp = by.find((x) => Math.sign(x.v) === -Math.sign(lead.v));
+  if (opp && Math.abs(opp.v) >= 10) {
+    let j = opp.d.last, n = 0; while ((m.change(opp.d, j) ?? 0) * Math.sign(opp.v) >= BUY_T) { n++; j--; }
+    text.push(`${cap(called(opp.d))} went the other way${n >= 3 ? `: it has ${opp.v < 0 ? "sold" : "bought"} every month since ${n < 12 ? MONTH_LONG.format(asDate(j + 1)) : mFull(j + 1)}` : ` (${signed(opp.v)})`}.`);
+  }
+  // On a phone the chart goes (the racks below draw the same months), and with it its caption.
+  put("mover-text", h("span", { class: "long" }, `Tonnes, ${mFull(m.win.from)} to ${mFull(m.win.to)}. `), text.join(" "));
+}
+
+const RACK_FULL = 20; // tonnes in a month that fill a rack's cell; more is drawn no bigger
+// Rows before "Show all": the biggest buyers, and the last few places for the biggest sellers.
+const RACK_ROWS = { wide: [10, 3], narrow: [5, 2] };
+
+// One row per holder that moved 1 t or more over the 12 months, one ingot per month: solid came in,
+// hollow went out, a dash is a month not filed yet. The area grows with the tonnes up to RACK_FULL.
+function renderRacks(m, select) {
+  const movers = m.holders.filter((d) => !d.stale && Math.abs(d.w12 ?? 0) >= BREADTH_T);
+  const key = { w: (d) => d.w12, s: (d) => d.streak * 1000 + d.w12 / 1000, t: (d) => d.latest }[VIEW.sort];
+  movers.sort((a, b) => key(b) - key(a));
+  const b = m.breadth.at(-1), then = m.breadth.find((p) => p.i === b.i - 12), still = m.active - b.buyers - b.sellers;
+  $("racks-sub").textContent = `Of ${m.active} active holders, ${b.buyers} added a tonne or more over the 12 months, ${b.sellers} cut and ${still} barely moved.`
+    + (then ? ` A year ago it was ${then.buyers} and ${then.sellers}.` : "");
+  const box = $("racks"), tip = h("div", { class: "tt", hidden: true, "aria-hidden": "true" });
+  const to = Math.min(m.newest, m.complete + 2);
+  let shape = null;
+  const draw = () => {
+    const w = box.clientWidth; if (!w) return;
+    const narrow = w < 620; if (narrow === shape) return;
+    shape = narrow;
+    const from = narrow ? to - 8 : m.complete - 23, n = to - from + 1, C = 25, [top, end] = RACK_ROWS[narrow ? "narrow" : "wide"], limit = top + end;
+    const is = Array.from({ length: n }, (_, k) => from + k), done = ((m.complete - from + 1) / n) * 100;
+    const fit = { viewBox: `0 0 ${n * C} 26`, preserveAspectRatio: "none", "aria-hidden": "true" };
+    const cell = (v, k) => { const a = Math.abs(v); if (a < BUY_T) return ""; const z = Math.min(24, Math.max(7, 24 * Math.sqrt(a / RACK_FULL))); return ingot(k * C + (C - z) / 2, 23, z, z * 0.68); };
+    const nets = is.map((i) => netOf(m.months.get(i))), hi = Math.max(10, ...nets), lo = Math.min(0, ...nets), S = 60 / (hi - lo), z0 = 2 + hi * S;
+    const bar = (test) => nets.map((v, k) => (test(v, is[k]) ? `M${k * C + 5} ${v >= 0 ? z0 - v * S : z0}h15v${Math.max(1, Math.abs(v) * S)}h-15z` : "")).join("");
+    const non = (d, cls) => (d ? s("path", { d, class: cls, "vector-effect": "non-scaling-stroke" }) : null);
+    const months = (kids, cls = "") => h("div", { class: `pending ${cls}`, style: `--done:${done.toFixed(3)}%` }, kids);
+    const widths = narrow ? [31, 46, 23] : [18, 53, 8, 12, 9];
+    const head = [["l", narrow ? (VIEW.x ? `Net, no ${SWING.name}` : "Net") : `Net, ${basisText()}`], null, ...(narrow ? [] : [["", "Streak"]]), ["", "12 months"], ...(narrow ? [] : [["", "Holds"]])];
+    const sold = VIEW.sort === "w" ? movers.filter((d) => d.w12 < 0).slice(-end) : [];
+    const list = VIEW.all || movers.length <= limit ? movers : [...movers.filter((d) => !sold.includes(d)).slice(0, limit - sold.length), ...sold];
+    const picked = $("country-select").value;
+    const rows = list.map((d) => {
+      let gi = "", go = "", no = "";
+      is.forEach((i, k) => { const c = m.change(d, i); if (c === undefined) no += `M${k * C + 9} 15h7`; else if (c > 0) gi += cell(c, k); else go += cell(c, k); });
+      return h("tr", { "data-code": d.code, class: [d.code === picked ? "on" : "", d === sold[0] && list.length < movers.length ? "jump" : ""].join(" ").trim() || null },
+        h("th", { scope: "row", class: "l" }, h("button", { type: "button", class: "rack-btn", "aria-pressed": String(d.code === picked), "aria-label": `${d.name}, ${signed(d.w12)} in 12 months. Show this holder`, onclick: () => select(d.code, true) }, d.name)),
+        h("td", { class: "months" }, months(s("svg", fit, gi ? s("path", { d: gi, class: "bar-in" }) : null, non(go, "ingot out"), non(no, "dash")))),
+        narrow ? null : h("td", { class: "dim" }, d.streak > 1 ? `${d.streak} mo` : "–"),
+        h("td", { class: "w" }, signed(d.w12)), narrow ? null : h("td", { class: "dim" }, tonnes(d.latest)));
+    });
+    const tbl = h("table", { class: "racks" },
+      h("caption", {}, narrow ? `One ingot a month, sized by tonnes up to ${RACK_FULL} t. Solid came in, hollow went out, a dash is not filed.`
+        : `One ingot a month for each of the ${movers.length} holders that moved ${BREADTH_T} t or more. Solid came in, hollow went out, a dash is not filed; the bigger, the more tonnes, up to ${RACK_FULL} t.`),
+      h("colgroup", {}, widths.map((p) => h("col", { style: `width:${p}%` }))),
+      h("thead", {}, h("tr", {}, head.map((x) => (x ? h("th", { scope: "col", class: x[0] || null }, x[1])
+        : h("th", { scope: "col", class: "months" }, months([
+          s("svg", { ...fit, viewBox: `0 0 ${n * C} 64`, "aria-hidden": null, role: "img", "aria-label": `Net reported buying in each month, ${mRange(from, to)}` },
+            non(`M0 ${z0}H${n * C}`, "dash"), non(bar((v, i) => v >= 0 && i <= m.complete), "bar-in"), non(bar((v, i) => v < 0 && i <= m.complete), "bar-out"), non(bar((_, i) => i > m.complete), "bar-pend")),
+          h("div", { class: "initials" }, is.map((i) => h("span", { class: i % 12 === 0 ? "jan" : null }, MONTH_ONLY.format(asDate(i))[0])))])))))),
+      h("tbody", {}, rows));
+    const at = (ev) => {
+      const td = ev.target.closest?.(".months"), tr = td?.closest("tr");
+      if (!td) { tip.hidden = true; return; }
+      const b0 = td.getBoundingClientRect(), box0 = box.getBoundingClientRect(), i = is[Math.max(0, Math.min(n - 1, Math.floor(((ev.clientX - b0.left) / b0.width) * n)))];
+      const d = tr.dataset.code && m.holders.find((x) => x.code === tr.dataset.code), v = d ? m.change(d, i) : netOf(m.months.get(i));
+      fillTip(tip, `${d ? d.name : "Net"}, ${mLabel(i)}`, [v === undefined ? { value: "Not filed", label: "" }
+        : { value: signed(v), label: i > m.complete && !d ? `so far, ${pct(m.months.get(i).coverage)} filed` : d ? `holds ${tonnes(m.valueAt(d, i) ?? 0)}` : basisText(), key: v > 0 ? "buy" : v < 0 ? "sell" : null }]);
+      placeTip(tip, box, ev.clientX - box0.left, b0.top - box0.top + 4);
+    };
+    tbl.addEventListener("pointermove", at);
+    tbl.addEventListener("pointerleave", () => { tip.hidden = true; });
+    const every = table(`Change in reported holdings, tonnes: 12 months to ${mLabel(m.complete)}, and by month`, ["Holder", "12 months", "12 months before", "Holds", "As of", ...is.toReversed().map(mLabel)],
+      m.holders.filter((d) => !d.stale && (Math.abs(d.w12 ?? 0) >= 0.05 || Math.abs(d.p12 ?? 0) >= 0.05)).sort((a, b) => (b.w12 ?? 0) - (a.w12 ?? 0))
+        .map((d) => [d.name, has(d.w12) ? signed(d.w12) : "–", has(d.p12) ? signed(d.p12) : "–", tonnes(d.latest), mLabel(d.last),
+          ...is.toReversed().map((i) => { const c = m.change(d, i); return c === undefined ? "–" : signed(c); })]), { scroll: true });
+    box.style.position = "relative";
+    box.replaceChildren(tip, tbl, ...(movers.length > limit ? [h("button", { type: "button", class: "btn more-rows", onclick: () => { VIEW.all = !VIEW.all; shape = null; draw(); } },
+      VIEW.all ? "Show fewer" : `Show all ${movers.length} holders`)] : []), tableDetails("Show all holders as a table", every));
+  };
+  box.rackObserver?.disconnect();
+  box.rackObserver = new ResizeObserver(() => requestAnimationFrame(draw));
+  box.rackObserver.observe(box);
+  draw();
 }
 
 function yearTitle(y) { return y.partial ? `${y.i} (${mRange(y.a, y.b)}, so far)` : String(y.i); }
-
-function renderYears(m) {
-  const ys = m.years;
-  const last = ys.at(-1);
-  const best = ys.filter((y) => !y.partial).reduce((a, y) => (y.v > a.v ? y : a), ys[0]);
-  const worst = ys.reduce((a, y) => (y.v < a.v ? y : a), ys[0]);
-  $("years-sub").textContent = `Net reported change per calendar year. Most bought: ${best.i} (${signed(best.v)}); most sold: ${worst.i} (${signed(worst.v)}).`
-    + (last.partial ? ` ${last.i} so far, to ${mLabel(last.b)}, is lighter.` : "");
-  foldSummary("years", `Most bought ${best.i} (${signed(best.v)}), most sold ${worst.i} (${signed(worst.v)})`, last.partial ? `; ${last.i} so far ${signed(last.v)}` : null);
-  columnChart($("chart-years"), {
-    bars: ys.map((y) => ({ i: y.i, v: y.v, faded: y.partial, y })),
-    axis: "years",
-    height: (W) => (W >= 500 ? 210 : 190),
-    label: `Column chart of net reported central bank gold buying per calendar year, ${ys[0].i} to ${last.i}.`,
-    tipTitle: (b) => yearTitle(b.y),
-    tipRows: (b) => [
-      { value: signed(b.v), label: "net, all holders", key: b.v >= 0 ? "buy" : "sell" },
-      "sep",
-      ...b.y.per.filter((x) => x.v > 0).slice(0, 3).map((x) => ({ value: signed(x.v), label: x.d.name, key: "buy" })),
-      ...b.y.per.filter((x) => x.v < 0).slice(-1).map((x) => ({ value: signed(x.v), label: x.d.name, key: "sell" })),
-    ],
-  });
-  $("table-years").replaceChildren(tableDetails("Show as a table",
-    table("Net reported change per year, with the biggest buyers and sellers", ["Year", "Net change", "Biggest buyers", "Biggest sellers"],
-      ys.slice().reverse().map((y) => [yearTitle(y), sv(y.v),
-        y.per.filter((x) => x.v > 0).slice(0, 3).map((x) => `${x.d.name} ${signed(x.v)}`).join(", ") || "–",
-        y.per.filter((x) => x.v < 0).slice(-3).reverse().map((x) => `${x.d.name} ${signed(x.v)}`).join(", ") || "–"]),
-      { scroll: true })));
-}
 
 function contribRows(month, n = 3) {
   return month.contrib.slice(0, n).map(({ d, c }) => ({ value: signed(c), label: d.name, key: c >= 0 ? "buy" : "sell" }));
@@ -1329,6 +1493,8 @@ function renderMonthly(m) {
       ...contribRows(b.mo),
     ],
   });
+  const done = m.months.get(m.complete), next = nextToComplete(m).next;
+  foldSummary("months", `${mLabel(m.complete)} ${signed(done.net)}, all holders`, next === null ? null : `; ${mLabel(next)} so far ${signed(m.months.get(next).net)}`);
   const sz = seasonality(m);
   $("season-note").textContent = sz
     ? `Seasonality, ${sz.y0} to ${sz.y1}: ${MONTH_LONG.format(asDate(sz.top.i))} is usually the strongest month (${signed(sz.top.v)} on average) and ${MONTH_LONG.format(asDate(sz.low.i))} the weakest (${signed(sz.low.v)}), so a quiet ${MONTH_LONG.format(asDate(sz.low.i))} is no signal by itself.`
@@ -1353,45 +1519,11 @@ function seasonality(m) {
   return { y0, y1, top: season.reduce((a, b) => (b.v > a.v ? b : a)), low: season.reduce((a, b) => (b.v < a.v ? b : a)) };
 }
 
-// Which holders moved the 12-month total from the 12 months before, and what is left of the change
-// without the biggest of them: one holder's filings can be the whole rise.
-function movedText(m) {
-  const k = headline(m);
-  const by = m.holders.map((d) => ({ d, now: d.w12 ?? 0, was: d.p12 ?? 0 })).map((x) => ({ ...x, v: x.now - x.was }))
-    .filter((x) => Math.abs(x.v) >= 0.5).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-  if (!by.length) return "";
-  const top = by[0];
-  return `Against the 12 months before, the total changed by ${signed(k.r12 - k.prev12)}; the biggest shifts were ${by.slice(0, 4).map((x) => `${x.d.name} ${signed(x.v)}`).join(", ")}. `
-    + `Without ${top.d.name} it would be ${signed(k.r12 - top.now)}, against ${signed(k.prev12 - top.was)} the year before.`;
-}
-
-function renderWho(m) {
-  const sorted = m.byCountry.slice().sort((a, b) => b.v - a.v);
-  const buyers = sorted.filter((x) => x.v >= 0.5).slice(0, 8);
-  const sellers = sorted.filter((x) => x.v <= -0.5).slice(-5);
-  const rows = [...buyers, ...sellers].map((x) => ({ name: x.d.name, v: x.v, d: x.d }));
-  $("who-sub").textContent = `${mRange(m.win.from, m.win.to)}, the 12 months every figure on the page uses: the ${buyers.length} biggest buyers and ${sellers.length} biggest sellers. ${movedText(m)}`;
-  hbarChart($("chart-who"), {
-    rows,
-    rowH: 26,
-    splitAt: buyers.length && sellers.length ? buyers.length : 0,
-    label: `Bar chart of the biggest changes in reported gold holdings, ${mRange(m.win.from, m.win.to)}.`,
-    tipRows: (r) => [
-      { value: signed(r.v), label: "over the 12 months", key: r.v >= 0 ? "buy" : "sell" },
-      { value: tonnes(r.d.latest), label: `held, ${mLabel(r.d.last)}` },
-    ],
-  });
-  $("table-who").replaceChildren(tableDetails("Show all holders as a table",
-    table(`Change in reported holdings, ${mRange(m.win.from, m.win.to)}`, ["Holder", "12-month change", "12 months before", "Held now", "As of"],
-      sorted.filter((x) => Math.abs(x.v) >= 0.05 || Math.abs(x.d.p12 ?? 0) >= 0.05).map((x) => [x.d.name, sv(x.v), has(x.d.p12) ? sv(x.d.p12) : "–", tonnes(x.d.latest), mLabel(x.d.last)]),
-      { scroll: true })));
-}
-
-// Inside Who: emerging and developing economies against advanced ones, 12 months at a time. The
-// split has told one story since about 2010, so it gets a small chart, not a section of its own.
+// Emerging and developing economies against advanced ones, 12 months at a time. The split has told
+// one story since about 2010, so it is a closed tile.
 function renderGroups(m) {
   const series = GROUPS.map((g) => ({ name: g.name, cls: g.cls, points: m.groupRolling[g.key] }));
-  foldSummary("groups", `12 months to ${mLabel(series[0].points.at(-1).i)}: `, series.map((sr, k) => [k ? ", " : "", `${sr.name.toLowerCase()} `, sv(sr.points.at(-1).v)]));
+  foldSummary("groups", `Emerging and developing ${whole(series[0].points.at(-1).v)}, advanced ${whole(series[1].points.at(-1).v)} over 12 months`);
   $("groups-legend").replaceChildren(...series.map((sr) => h("span", {}, h("i", { class: sr.cls, "aria-hidden": "true" }), sr.name)));
   multiLineChart($("chart-groups"), {
     series,
@@ -1411,6 +1543,8 @@ function renderMomentum(m, select) {
   const started = live.filter((d) => d.started).sort((a, b) => b.latest - a.latest);
   const stopped = live.filter((d) => d.stopped).sort((a, b) => b.lastBuy - a.lastBuy); // most recently quiet first
   $("momentum-sub").textContent = `From each holder's own reports, up to its latest month; a purchase is a month up at least ${BUY_T} t.`;
+  foldSummary("momentum", streaks[0] ? `${streaks[0].name} has bought ${streaks[0].streak} months running. ` : "Nobody is on a buying streak. ",
+    `${cap(plural(started.length, "holder"))} started again, ${count(stopped.length)} stopped`);
   const nameBtn = (d) => h("button", { type: "button", class: "holder-btn", onclick: () => select(d.code, true) }, d.name);
   const card = (title, items, row, empty) => h("div", { class: "list-card" }, h("h3", {}, title),
     items.length ? h("ul", {}, items.map((d) => h("li", {}, nameBtn(d), h("span", { class: "v" }, row(d))))) : h("p", {}, empty));
@@ -1442,9 +1576,12 @@ function renderShare(m, r) {
   }
   $("reserves-sub").textContent = `Gold valued at the market price, as a share of official reserve assets, all reporting holders together, from ${mLabel(ws[0].i)} (when China, the largest reserve holder, began reporting) to ${mLabel(now.i)}. `
     + `Low: ${pct1(low.v)} in ${mLabel(low.i)}. Now ${pct1(now.v)}` + (then ? `, ${now.v >= then.v ? "up" : "down"} from ${pct1(then.v)} a year earlier.${why}` : ".");
-  foldSummary("reserves", `Gold ${pct1(now.v)} of reported reserves in ${mLabel(now.i)}`,
-    then ? [" · ", delta(now.v - then.v, `${pts(now.v - then.v)} in a year`, 0.0005)] : null,
-    mostlyPrice ? ", mostly from the price" : null);
+  // What new tonnes alone did: today's gold at the first month's price.
+  const old = ws[0], atOld = now.price && old.price ? now.gold * (old.price / now.price) : null;
+  const alone = atOld === null ? null : atOld / (now.total - now.gold + atOld);
+  setFact("reserves", pct1(now.v), `of reported reserves are gold, ${mLabel(now.i)}`, ws, { gold: true, zero: true, from: `${yearOf(old.i)}, ${pct(old.v)}`, to: `${yearOf(now.i)}, ${pct(now.v)}` });
+  foldSummary("reserves", then ? [delta(now.v - then.v, `${pts(now.v - then.v)} in a year`, 0.0005), ". "] : null,
+    alone !== null && now.v > old.v ? `At the ${yearOf(old.i)} gold price it would be ${pct1(alone)}, against ${pct1(old.v)} then` : null);
   lineChart($("chart-share"), {
     points: ws,
     label: `Line chart of gold's share of reported official reserves, ${mLabel(ws[0].i)} to ${mLabel(now.i)}. Latest ${pct1(now.v)}.`,
@@ -1479,14 +1616,14 @@ function renderShare(m, r) {
   });
 }
 
-// The Context sections open folded: their heading and this one line, the full section on a click.
+// Tiles open folded: a heading and this one line, the full section on a click.
 function foldSummary(id, ...parts) {
   const el = $(`${id}-sum`);
   if (el) put(`${id}-sum`, ...parts);
 }
 
-// A link or a #hash to a folded section opens it, so the menu, the tabs and shared links land on
-// the content, not on a closed heading.
+// A link or a #hash to a tile opens it, so links in the text and shared links land on the content,
+// not on a closed heading.
 function openFold(id) {
   const fold = id && document.getElementById(id)?.querySelector(":scope > details.fold");
   if (fold && !fold.open) fold.open = true;
@@ -1498,8 +1635,8 @@ function renderMix(m, r) {
   const ws = r.worldSeries;
   const now = ws.at(-1), then = ws.find((p) => p.i === now.i - 12);
   const series = [
-    { name: "Gold at market value", cls: "s2", points: ws.map((p) => ({ i: p.i, v: p.gold })) },
-    { name: "Everything else", cls: "", points: ws.map((p) => ({ i: p.i, v: p.total - p.gold })) },
+    { name: "Gold at market value", cls: "", points: ws.map((p) => ({ i: p.i, v: p.gold })) },
+    { name: "Everything else", cls: "s2", points: ws.map((p) => ({ i: p.i, v: p.total - p.gold })) },
   ];
   const chg = (a, b) => `${a >= b ? "+" : MINUS}${pct1(Math.abs(a / b - 1))}`;
   $("mix-sub").textContent = `All reporting holders together, US dollars, ${mLabel(ws[0].i)} to ${mLabel(now.i)}. `
@@ -1525,7 +1662,8 @@ function renderBoard(m, r, select) {
   const [u1, u2] = NOT_REPORTING;
   $("board-sub").replaceChildren(`12 months to ${mLabel(m.complete)}, the last complete month; "Since then" adds what each holder filed after it. `
     + `Not in the IMF data: ${NOT_REPORTING.length} holders with ${about(notReportingT())} between them, the largest ${u1[0]} (${about(u1[1])}) and ${u2[0]} (${about(u2[1])}); `,
-    h("a", { href: "#method" }, "Method"), " lists them.");
+    h("a", { href: "#method" }, "How the numbers are made"), " lists them.");
+  foldSummary("board", `${top.slice(0, 2).map((d) => `${d.name} ${tonnes(d.latest)}`).join(", ")}; the top ${top.length} in full`);
   const id = "board-caption";
   // The two change columns come straight after the name: on a phone only the first few columns fit.
   // The window header breaks onto two lines so both change columns fit a phone (the space before
@@ -1560,34 +1698,41 @@ function dstat(label, value, note) {
   return h("div", {}, h("dt", {}, label), h("dd", {}, value, note ? h("small", {}, note) : null));
 }
 
+// One row of the holder panel: what, how much, and when or against what.
+const fact = (label, value, why) => h("div", {}, h("dt", {}, label), h("dd", {}, value), why ? h("dd", { class: "why" }, why) : null);
+
 function renderCountry(m, r, code) {
   const d = m.holders.find((x) => x.code === code);
   if (!d) return;
-  for (const tr of document.querySelectorAll("#board-table tbody tr")) tr.classList.toggle("on", tr.dataset.code === code);
+  for (const tr of document.querySelectorAll("#board-table tbody tr, #racks tbody tr")) {
+    tr.classList.toggle("on", tr.dataset.code === code);
+    tr.querySelector(".rack-btn")?.setAttribute("aria-pressed", String(tr.dataset.code === code));
+  }
   const ranked = m.holders.slice().sort((a, b) => b.latest - a.latest);
   const rank = ranked.indexOf(d) + 1;
   const world = m.worldTotal.get(d.last) || 0;
   const rx = r?.byCode.get(code);
+  put("country-num", h("strong", {}, `${NF0.format(d.latest)} t`),
+    h("span", {}, `${mLabel(d.last)}${d.stale ? ", no report since" : ""}; ${rank === 1 ? "the largest" : `${ordinal(rank)} largest`} of ${m.holders.length}`));
   put("country-stats",
-    dstat("Holds", tonnes(d.latest), `${mLabel(d.last)}${d.stale ? ", no report since" : ""}`),
-    dstat("Rank", `${rank} of ${m.holders.length}`, world ? `${pct1(d.latest / world)} of all reported gold` : null),
-    dstat("12-month change", d.w12 === undefined ? "–" : sv(d.w12),
-      `to ${mLabel(m.complete)}${d.after !== undefined ? ` · since then ${signed(d.after)}, to ${mLabel(d.last)}` : ""}`),
-    dstat("Buying streak", d.streak ? plural(d.streak, "month") : "None now",
-      `${d.lastBuy !== undefined ? `last purchase ${mLabel(d.lastBuy)}` : "no purchase on record"} · bought in ${d.buys12}, sold in ${d.sells12} of its last 12 months`),
-    dstat("Biggest month in", d.maxBuy && d.maxBuy.c > 0 ? signed(d.maxBuy.c) : "–", d.maxBuy && d.maxBuy.c > 0 ? mLabel(d.maxBuy.i) : null),
-    dstat("Biggest month out", d.maxSell && d.maxSell.c < 0 ? signed(d.maxSell.c) : "–", d.maxSell && d.maxSell.c < 0 ? mLabel(d.maxSell.i) : null),
-    dstat("Peak", tonnes(d.peak.v), mLabel(d.peak.i)),
-    rx ? dstat("Gold share of reserves", pct1(rx.latest.share), `${mLabel(rx.last)}${rx.revalued ? ", revalued at market" : ""}`) : null,
+    fact(`12 months to ${mLabel(m.complete)}`, d.w12 === undefined ? "–" : signed(d.w12), [has(d.p12) ? `${signed(d.p12)} the 12 months before` : null, has(d.after) ? `${signed(d.after)} filed since` : null].filter(Boolean).join("; ")),
+    fact("Buying streak", d.streak ? plural(d.streak, "month") : "none",
+      `${d.lastBuy !== undefined ? `last bought ${mLabel(d.lastBuy)}` : "no purchase on record"}; bought in ${d.buys12} and sold in ${d.sells12} of its last 12 months`),
+    rx ? fact("Gold in its reserves", pct1(rx.latest.share), `${mLabel(rx.last)}, at the market price${rx.revalued ? " (its own books differ)" : ""}`) : null,
     minedStat(m, code),
+  );
+  put("country-more-stats",
+    d.maxBuy && d.maxBuy.c > 0 ? fact("Biggest month in", signed(d.maxBuy.c), mLabel(d.maxBuy.i)) : null,
+    d.maxSell && d.maxSell.c < 0 ? fact("Biggest month out", signed(d.maxSell.c), mLabel(d.maxSell.i)) : null,
+    fact("Most it ever held", tonnes(d.peak.v), mLabel(d.peak.i)),
+    world ? fact("Of all gold filed", pct1(d.latest / world)) : null,
   );
 
   const pts0 = [...d.s.entries()].sort((a, b) => a[0] - b[0]).map(([i, v]) => ({ i, v }));
   lineChart($("chart-country"), {
     points: pts0,
-    height: (W) => (W >= 480 ? 210 : 190),
+    height: 140,
     label: `Line chart of ${d.name}'s reported gold holdings, ${mLabel(pts0[0].i)} to ${mLabel(d.last)}.`,
-    endLabel: (p) => tonnes(p.v),
     tipRows: (p) => {
       const c = m.change(d, p.i);
       const w = m.worldTotal.get(p.i);
@@ -1613,7 +1758,7 @@ function renderCountry(m, r, code) {
       tipRows: (b) => [{ value: signed(b.v), label: "net change", key: b.v >= 0 ? "buy" : "sell" }],
     });
   } else {
-    $("chart-country-years").replaceChildren(h("p", { class: "chart-note" }, "Not enough data."));
+    $("chart-country-years").replaceChildren(h("p", { class: "note" }, "Not enough data."));
   }
 
   if (rx && rx.s.size > 1) {
@@ -1630,7 +1775,7 @@ function renderCountry(m, r, code) {
     });
   } else {
     $("country-share-h").textContent = "Gold as % of its reserves";
-    $("chart-country-share").replaceChildren(h("p", { class: "chart-note" }, `${d.name} doesn't report total reserves in this dataset.`));
+    $("chart-country-share").replaceChildren(h("p", { class: "note" }, `${d.name} doesn't report total reserves in this dataset.`));
   }
 
   $("table-country").replaceChildren(tableDetails("Show holdings as a table",
@@ -1672,7 +1817,7 @@ function renderNotes(m, r) {
       h("p", {}, `Countries report on different schedules: most file a month or two after it ends, some (the US among them) take longer. A month enters the totals once the holders responsible for ${pct(COVERAGE_MIN)} of the past year's reported buying and selling have filed it. Weighting by activity, not by size, means a large holder that never changes (such as the US) can't hold the totals back, while a busy trader (such as Turkey) can.`),
       pending.length ? h("p", {}, `Not counted yet: ${pending.join("; ")}.`) : null),
     topic(`Without ${SWING.name}`,
-      h("p", {}, `${SWING.name}'s reported gold swings more than anyone's${sw && totalA ? ` (${pct(sw.activity / totalA)} of all reported buying and selling over the past year${swRank === 1 ? ", the most of any holder" : ""})` : ""}, and its figure also moves with gold that Turkish banks place with the central bank and with swaps at home, not only with purchases and sales${sw?.maxSell ? ` (its biggest one-month fall: ${signed(sw.maxSell.c)} in ${mLabel(sw.maxSell.i)})` : ""}. One holder can then move the headline on its own, so the gauge and the trend also show the same months without ${SWING.name}'s changes. Same window, same rule for when a month counts; only ${SWING.name}'s monthly changes are taken out.`),
+      h("p", {}, `${SWING.name}'s reported gold swings more than anyone's${sw && totalA ? ` (${pct(sw.activity / totalA)} of all reported buying and selling over the past year${swRank === 1 ? ", the most of any holder" : ""})` : ""}, and its figure also moves with gold that Turkish banks place with the central bank and with swaps at home, not only with purchases and sales${sw?.maxSell ? ` (its biggest one-month fall: ${signed(sw.maxSell.c)} in ${mLabel(sw.maxSell.i)})` : ""}. One holder can then move the headline on its own, so a switch under the headline takes ${SWING.name}'s changes out of the headline, the history, the bridge and the monthly net above the racks. Same window, same rule for when a month counts. The page opens on whichever figure your trigger is read against.`),
       h("p", {}, `12 months to ${mLabel(k.c)}: ${signed(k.r12)} with ${SWING.name}, ${signed(k.x.r12)} without (${signed(k.prev12)} and ${signed(k.x.prev12)} the 12 months before).`)),
     topic("What is covered",
       h("p", {}, `IMF IRFCL line 56, gold volume, for monetary authorities plus central government, so gold held by a finance ministry (the UK's Treasury, for example) counts. ${m.holders.length} holders, ${m.active} of them active (a filing in the last ${STALE_MONTHS} months), ${mLabel(m.first)} to ${mLabel(m.newest)}. The euro-area total is left out because its members and the ECB are already counted.`),
@@ -1700,7 +1845,7 @@ function renderNotes(m, r) {
       revalued.length ? h("p", {}, `Holders whose own value is more than 10% off that price, mostly because they use an old official price or historical cost: ${revalued.map((x) => x.name).join(", ")}. The US, for example, values its gold at the statutory $42.22 an ounce.`) : null,
       r ? h("p", {}, `The world line starts in ${mLabel(r.worldSeries[0].i)}, when today's reporters first cover ${pct(COVERAGE_MIN)} of reserves, and ends at ${mLabel(r.complete)}, the latest month that is ${pct(COVERAGE_MIN)} reported.`) : null),
     topic("Your trigger and journal",
-      h("p", {}, `data/journal.json is the owner's file: a trigger level (12-month net reported buying, in tonnes) and dated notes. Two settings say how the level is read: "basis" against which figure ("without ${SWING.name}", or "all holders"), and "months" how many complete months in a row below the line count as crossing it. Either keeps one holder's one-month swing from tripping the line: in March 2026 ${SWING.name} alone took the 12-month net below +160 t for a single month. The trend chart draws the level as a dashed line and each note as a diamond in its month; the Journal section lists the notes with the gauge as it read then and the periods below the line. Edit the file on GitHub to change any of it.`)),
+      h("p", {}, `data/journal.json is the owner's file: a trigger level (12-month net reported buying, in tonnes) and dated notes. Two settings say how the level is read: "basis" against which figure ("without ${SWING.name}", or "all holders"), and "months" how many complete months in a row below the line count as crossing it. Either keeps one holder's one-month swing from tripping the line: in March 2026 ${SWING.name} alone took the 12-month net below +160 t for a single month. The history chart draws the level as a dashed line and each note as a diamond in its month; the Journal tile lists the notes with the total as it reads now for that time, and the periods below the line. The slider beside the chart only tries a level out: your alerts follow the file. Edit it on GitHub to change any of it.`)),
     priceNote ? topic("Buying and the price", h("p", {}, priceNote)) : null,
     topic("Revisions and who is late",
       h("p", {}, "Every figure that first appeared in data/changes.json is compared with the figure the IMF shows for that holder and month now; a difference of 0.05 t or more, or a withdrawn figure, counts as a revision. The delay a holder's figures usually take is the median gap between a month's end and the day its figure first arrived, so it needs a few filings per holder before it shows. “Filers needed” adds the missing holders in order of activity weight until the next month would reach 90%.")),
@@ -1708,13 +1853,15 @@ function renderNotes(m, r) {
       h("p", {}, "Foreign official holdings of US Treasuries come from the US Treasury's TIC “Major Foreign Holders” tables (monthly, US$ billions, attributed to the custodian's country, so Belgium and Luxembourg stand in for others). Treasury bonds and notes are counted at market value (bills at face value), so the total falls when bond prices fall, with no selling at all. Gold added over the same months is shown in tonnes and in dollars, each month's net change at that month's implied price. Reserve currency shares come from the IMF's COFER: the share of foreign exchange reserves whose currency is reported, so gold is not in them. A monthly job fetches both (scripts: spike/fetch_tic.py, spike/fetch_cofer.py; logs: data/fetch_log_tic.csv, data/fetch_log_cofer.csv), separate from the daily gold job.")),
     topic("Reported against the World Gold Council's estimate",
       h("p", {}, "The WGC's Gold Demand Trends estimates total central bank buying each quarter, including purchases not reported by any country, from its own research and trade data. Its figures are typed into data/wgc_central_banks.json by hand from the report pages, each the latest revision found there. “Reported” is this page's sum of monthly net changes over the quarter. The share not in the IMF filings is this page's comparison, one minus reported over estimated, not a WGC figure. It is left as a dash when reported buying is negative or above the estimate (Turkey's sales made a quarter negative; 2017's filings beat the estimate), and it takes in anything the two count differently, Turkey's swings included, as well as holders that publish their gold but are missing from the file read here, such as Uzbekistan.")),
-    topic("Reading the gauge",
-      h("p", {}, `The headline is a level, not a forecast. The label beside it says whether its change on the 12 months before is out of the ordinary: a rise or fall bigger than three in four of the year-on-year changes since net buying took hold is “unusual”, anything smaller is “ordinary”. The table under it gives each figure without ${SWING.name} too; if the label would differ without ${SWING.name}, the line says so.`),
-      h("p", {}, "Until 25 December 2026 that place said “Speeding up” or “Slowing”, from the last three months scaled to a year. The word changed in 71 of the 202 months after December 2009, and that pace was a worse guide to the next 12 months than the plain average of all the months before (out by 188 t on average against 88 t, tested from 2012), so it is gone from the page and the alerts."),
-      h("p", {}, "A rise in the filings can mean more buying or more reporting: the IMF figures can't tell the two apart. The Unreported section sets them against the World Gold Council's estimate, which can move the other way."),
+    topic("Reading the headline",
+      h("p", {}, "The headline is a level, not a forecast. The line under “Who” says whether its change on the 12 months before is out of the ordinary: a rise or fall bigger than three in four of the year-on-year changes since net buying took hold is “unusual”, anything smaller is “ordinary”."),
+      h("p", {}, "In the stack, the two biggest buyers stand at the bottom and everyone else is netted on top, so you can see whether the total would still clear your line without them. The bridge splits the change on a year earlier the same way: the biggest shifts one by one, the rest together."),
+      h("p", {}, "A past drop below a line says little about the price or about the next drop: there are only a handful. Decide what you would do below the line before you pick the level."),
+      h("p", {}, "Until 25 December 2026 the page said “Speeding up” or “Slowing”, from the last three months scaled to a year. The word changed in 71 of the 202 months after December 2009, and that pace was a worse guide to the next 12 months than the plain average of all the months before (out by 188 t on average against 88 t, tested from 2012), so it is gone from the page and the alerts."),
+      h("p", {}, "A rise in the filings can mean more buying or more reporting: the IMF figures can't tell the two apart. The Unfiled section sets them against the World Gold Council's estimate, which can move the other way."),
       h("p", {}, `Gold amounts are in tonnes (1 t ≈ 32,151 fine troy ounces), money in US dollars.`)),
   );
-  foldSummary("method", `${$("notes").children.length} topics, from when a month counts to reading the gauge; sources, scripts and run logs`);
+  foldSummary("method", `${$("notes").children.length} topics; sources, scripts and run logs`);
 }
 
 /* ---------- Breadth and concentration ---------- */
@@ -1726,9 +1873,10 @@ function renderBreadth(m) {
   $("breadth-sub").textContent = `Holders whose gold rose or fell by at least ${BREADTH_T} t over 12 months. ${mLabel(now.i)}: ${now.buyers} adding, ${now.sellers} cutting`
     + (then ? ` (${then.buyers} and ${then.sellers} a year earlier)` : "") + `; most adding at once: ${peak.buyers}, ${mLabel(peak.i)}.`;
   const series = [
-    { name: "Adding gold", cls: "buy", points: b.map((p) => ({ i: p.i, v: p.buyers })) },
-    { name: "Cutting gold", cls: "sell", points: b.map((p) => ({ i: p.i, v: p.sellers })) },
+    { name: "Adding gold", cls: "", points: b.map((p) => ({ i: p.i, v: p.buyers })) },
+    { name: "Cutting gold", cls: "s2", points: b.map((p) => ({ i: p.i, v: p.sellers })) },
   ];
+  foldSummary("breadth", `${now.buyers} adding, ${now.sellers} cutting; ${now.top.map((x) => x.d.name).join(" and ")} do ${pct(now.share)} of the buying`);
   $("breadth-legend").replaceChildren(...series.map((sr) => h("span", {}, h("i", { class: sr.cls, "aria-hidden": "true" }), sr.name)));
   multiLineChart($("chart-breadth"), {
     series,
@@ -1779,7 +1927,7 @@ function renderUpdates(changes) {
     return;
   }
   const dayStr = (e) => DAY.format(Date.parse(`${e.date}T00:00:00Z`));
-  foldSummary("updates", `${plural(list.length, "update")} since ${dayStr(list.at(-1))}, the latest on ${dayStr(list[0])}; an issue opens on big moves`);
+  foldSummary("updates", `${plural(list.length, "update")} since ${dayStr(list.at(-1))}, the latest on ${dayStr(list[0])}`);
   $("updates-sub").textContent = `Each time the daily job finds new or revised IMF figures, it records what changed. ${plural(list.length, "update")} since ${DAY.format(Date.parse(`${list.at(-1).date}T00:00:00Z`))}. `
     + "It also opens a GitHub issue, which GitHub emails, when a month enters the totals, the 12-month total crosses your trigger, or a holder moves 20 t or more in a month.";
   const item = (x) => {
@@ -1853,10 +2001,17 @@ function setupCompare(m) {
   let years = [0, 5, 10].includes(Number(params.get("crange"))) ? Number(params.get("crange")) : 0;
   const pick = () => [...new Set(sels.map((x) => x.value).filter(Boolean))];
   const draw = () => renderCompare(m, pick(), mode, years);
-  for (const sel of sels) sel.addEventListener("change", () => { draw(); setParam("cmp", pick().join(",")); });
+  const changed = () => { draw(); setParam("cmp", pick().join(",")); };
+  for (const sel of sels) sel.addEventListener("change", changed);
   wireSeg("cmp-mode", mode, (v) => { mode = v; draw(); setParam("cmode", v === "change" ? v : null); });
   wireSeg("cmp-range", years, (v) => { years = Number(v); draw(); setParam("crange", v); });
   draw();
+  // Put this holder first, keep the other two.
+  return (code) => {
+    const others = pick().filter((c) => c !== code).slice(0, 2);
+    sels.forEach((sel, k) => { sel.value = k ? others[k - 1] || "" : code; });
+    changed();
+  };
 }
 
 function renderCompare(m, codes, mode, years) {
@@ -1879,7 +2034,7 @@ function renderCompare(m, codes, mode, years) {
     : `Reported holdings in tonnes, ${mLabel(firstI)} to ${mLabel(lastI)}.`)
     + (lags.length ? ` ${lags.map((d) => `${d.name} has reported to ${mLabel(d.last)}`).join("; ")}, so its line ends earlier.` : "");
   $("cmp-legend").replaceChildren(...series.map((sr) => h("span", {}, h("i", { class: sr.cls, "aria-hidden": "true" }), sr.name)));
-  foldSummary("compare", `${ds.map((d) => d.name).join(", ")}: ${mode === "change" ? "change in holdings" : "reported holdings"}, ${mLabel(firstI)} to ${mLabel(lastI)}`);
+  foldSummary("compare", `${ds.map((d) => d.name).join(", ")}${mode === "change" ? ", change" : ""} since ${yearOf(firstI)}`);
   const fmt = mode === "change" ? signed : tonnes;
   multiLineChart($("chart-compare"), {
     series,
@@ -2055,7 +2210,7 @@ function renderCFTC(weeks, years) {
 
 async function loadFunds() {
   let gld = null, cftc = null, years = [0, 5, 1].includes(Number(params.get("frange"))) ? Number(params.get("frange")) : 0;
-  const fail = (id, what, err) => { $(id).replaceChildren(h("p", { class: "chart-note error" }, `Couldn't load ${what} (${err.message || err}). The rest of the page doesn't depend on it.`)); };
+  const fail = (id, what, err) => { $(id).replaceChildren(h("p", { class: "note error" }, `Couldn't load ${what} (${err.message || err}). The rest of the page doesn't depend on it.`)); };
   const drawFutures = () => {
     if (!cftc) return;
     const rows = renderCFTC(cftc, years);
@@ -2096,10 +2251,17 @@ async function loadFunds() {
     + "the CFTC positions come from this repo's weekly job, with the CFTC's API as the fallback.";
   draw();
   const gl = gld?.at(-1), gm = gl && rowAt(gld, gl.t - 30 * DAY_MS), cw = cftc?.at(-1);
-  foldSummary("funds",
-    gl ? [`GLD holds ${tonnes(gl.v)}`, gm ? [" (", sv(gl.v - gm.v), " in a month)"] : null] : h("span", { class: "neg" }, "GLD didn't load"),
-    "; ",
-    cw ? `funds net ${cw.mm >= 0 ? "long" : "short"} ${tonnes(Math.abs(cw.mm * CONTRACT_T))} of COMEX gold futures (${DAY.format(cw.t)})` : h("span", { class: "neg" }, "CFTC data didn't load"));
+  const miss = (what) => h("span", { class: "bad-text" }, `${what} didn't load`);
+  const held = gl ? [`GLD holds ${tonnes(gl.v)}`, gm ? [" (", sv(gl.v - gm.v), " in a month)"] : null] : null;
+  if (cw) {
+    const mm = weekly(cftc).map((w) => ({ i: dayIdx(w.t), v: w.mm * CONTRACT_T })), ago = rowAt(cftc, cw.t - 364 * DAY_MS), was = ago && ago.mm * CONTRACT_T;
+    setFact("funds", tonnes(Math.abs(cw.mm * CONTRACT_T)), `net ${cw.mm >= 0 ? "long" : "short"} by funds in COMEX gold futures, ${DAY.format(cw.t)}`, mm, { zero: true, from: `${yearOf(mm[0].i)}, ${tonnes(mm[0].v)}`, to: `${yearOf(mm.at(-1).i)}, ${tonnes(mm.at(-1).v)}` });
+    foldSummary("funds", `The middle of the range since ${yearOf(mm[0].i)} is ${tonnes(median(mm.map((p) => p.v)))}${has(was) ? `; a year ago it was ${tonnes(was)}` : ""}. `, held || miss("GLD"));
+  } else {
+    const gw = gl ? weekly(gld).map((w) => ({ i: dayIdx(w.t), v: w.v })) : [];
+    setFact("funds", gl ? tonnes(gl.v) : "–", gl ? "of gold in the SPDR Gold Trust (GLD)" : "", gw, gl ? { from: String(yearOf(gw[0].i)), to: String(yearOf(gw.at(-1).i)) } : {});
+    foldSummary("funds", gl ? null : [miss("GLD"), "; "], miss("CFTC data"));
+  }
 }
 
 /* ---------- Mine production ---------- */
@@ -2137,6 +2299,7 @@ function buildProduction(usgs, owid) {
     name: (code) => NAMES[code] || names.get(code) || code };
 }
 
+let WGC = null; // the World Gold Council file, set in main(); the supply tile reads a year from it
 let PROD = null; // mine production, once loaded (see loadProduction)
 const prodTitle = (yr) => `${yr.y}${yr.est ? " (USGS estimate)" : ""}`;
 const mined = (v) => `${NF0.format(v)} t`; // USGS rounds output to tens of tonnes
@@ -2157,7 +2320,7 @@ function minedStat(m, code) {
   const v = yr?.by.get(code).v;
   if (!v || v < 1) return null;
   const rank = [...yr.by.values()].filter((x) => x.v > v).length + 1;
-  return dstat(`Mined in ${yr.y}`, mined(v), `${rank === 1 ? "Largest" : `${ordinal(rank)} largest`} producer${yr.by.get(code).est ? " · USGS estimate" : ""}`);
+  return fact(`Mined at home in ${yr.y}`, mined(v), `${rank === 1 ? "the largest" : `${ordinal(rank)} largest`} producer${yr.by.get(code).est ? ", USGS estimate" : ""}`);
 }
 
 function renderSupply(m, p, owidErr) {
@@ -2180,7 +2343,11 @@ function renderSupply(m, p, owidErr) {
     share.length >= 5 ? dstat("Highest share", pct(peak.v), `${peak.i}: ${signed(peak.cb)} of ${mined(peak.yr.world)}`) : null,
     tops[0] ? dstat("Largest producer", p.name(tops[0].code), `${mined(tops[0].v)}, ${pct(tops[0].v / latest.world)} of the world's`) : null);
 
-  foldSummary("supply", lastS ? `Central banks reported ${signed(lastS.cb)} in ${lastS.i}, ${pct(lastS.v)} of the ${mined(lastS.yr.world)} mined worldwide` : `${mined(latest.world)} mined worldwide in ${latest.y}`);
+  // The WGC's estimate of all buying that year, where there is one: the filings are only part of it.
+  const est = lastS && WGC?.annual?.[lastS.i]?.[0];
+  setFact("supply", lastS ? pct(lastS.v) : mined(latest.world), lastS ? `filed ${lastS.v < 0 ? "selling" : "buying"}, as a share of the gold mined in ${lastS.i}` : `mined worldwide in ${latest.y}`, [],
+    lastS ? { pic: mineIngots(lastS.v, Number.isFinite(est) ? est / lastS.yr.world : null) } : {});
+  foldSummary("supply", lastS ? `${whole(lastS.cb)} filed, ${mined(lastS.yr.world)} mined.${Number.isFinite(est) ? ` By the World Gold Council's estimate it was ${pct(est / lastS.yr.world)}: the dark ingots` : ""}` : null);
 
   if (share.length) {
     $("supply-share-sub").textContent = `Net reported central bank buying in each calendar year divided by world mine production that year, ${share[0].i} to ${lastS.i}. `
@@ -2281,8 +2448,9 @@ async function loadProduction(m, r) {
     put("supply-stats");
     const sub = $("supply-sub");
     sub.textContent = `Couldn't load mine production (${PRODUCTION_URL}: ${u.reason?.message || "no data"}; Our World in Data: ${o.reason?.message || "no data"}). The rest of the page doesn't depend on it.`;
-    sub.classList.add("chart-note", "error");
-    foldSummary("supply", h("span", { class: "neg" }, "Couldn't load mine production"));
+    sub.classList.add("error");
+    setFact("supply", "–", "");
+    foldSummary("supply", h("span", { class: "bad-text" }, "Couldn't load mine production"));
     return;
   }
   PROD = p;
@@ -2295,7 +2463,7 @@ async function loadProduction(m, r) {
 
 /* ---------- Your trigger and journal (data/journal.json, edited by hand) ---------- */
 
-let JOURNAL = null; // set in main() before the trend and stat groups draw
+let JOURNAL = null; // set in main() before anything draws
 const JOURNAL_EDIT = "https://github.com/Vasuki8/gold-tracker/edit/main/data/journal.json";
 const dayOf = (iso) => Date.parse(`${iso}T00:00:00Z`);
 const journalEntries = () => (JOURNAL?.entries || []).filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date || "") && e.text)
@@ -2333,20 +2501,6 @@ function triggerRuns(m, rule) {
   return { pts, runs, now, cur };
 }
 
-function triggerStat(m) {
-  const rule = triggerRule();
-  if (!rule) return null;
-  const { now, cur } = triggerRuns(m, rule);
-  const gap = now.v - rule.t;
-  const state = !cur ? h("span", { class: "pos" }, `▲ ${tonnes(gap)} above it`)
-    : cur.counts ? h("span", { class: "neg" }, `▼ ${tonnes(-gap)} below it since ${mLabel(cur.from)}: re-read your case`)
-    : h("span", { class: "neg" }, `▼ below it ${cur.n} of the ${rule.months} months that count`);
-  return stat(triggerIsPlaceholder() ? "Your trigger · placeholder" : "Your trigger", signed(rule.t), [
-    [state, ` · read ${rule.basis} (${signed(now.v)})${rule.months > 1 ? `, ${rule.months} months in a row` : ""}`],
-    h("a", { href: "#journal" }, triggerIsPlaceholder() ? "Set your own level" : "Journal and trigger"),
-  ]);
-}
-
 // Gold's implied price a year after the 12-month total went below the line, each earlier time. The
 // run the data opens in (net selling since before 2000) never crossed the line, so it isn't a case.
 function afterCrossing(m, r, rule, runs) {
@@ -2380,14 +2534,14 @@ function renderJournal(m, j, r) {
   const r12 = new Map(m.rolling12.map((p) => [p.i, p]));
   const entries = journalEntries().reverse();
   foldSummary("journal", `Trigger ${signed(t)}${triggerIsPlaceholder() ? " (placeholder)" : ""}, read ${rule.basis}: `,
-    cur ? h("span", { class: "neg" }, `▼ ${nowText}`) : h("span", { class: "pos" }, `▲ ${tonnes(now.v - t)} above`),
-    ` · ${plural(entries.length, "entry", "entries")}`);
+    cur ? `▼ ${nowText}` : `▲ ${tonnes(now.v - t)} above`,
+    `. ${cap(plural(entries.length, "entry", "entries"))}, and what followed each earlier drop`);
   put("journal-list", entries.length ? h("ul", { class: "journal" }, entries.map((e) => {
     const at = Math.min(e.i, m.complete); // the gauge as the data reads now, at the latest complete month then
     return h("li", {},
       h("p", { class: "journal-when" }, DAY.format(dayOf(e.date)), r12.has(at) ? h("span", { class: "muted" }, ` · 12-month net to ${mLabel(at)}: ${signed(r12.get(at).v)} (${signed(r12.get(at).x)} without ${SWING.name})`) : null),
       h("p", {}, e.text));
-  })) : h("p", { class: "chart-note" }, "No entries yet."));
+  })) : h("p", { class: "note" }, "No entries yet."));
   $("journal-note").replaceChildren("To change the trigger or add an entry, edit ", h("a", { href: JOURNAL_EDIT }, "data/journal.json"),
     ` on GitHub: a date and a sentence per entry. "basis" picks the figure the line is read against ("without ${SWING.name}" or "all holders"), "months" how many months in a row below it count. `,
     triggerIsPlaceholder() ? "Once you set your own level, delete its line \"placeholder\": true." : null);
@@ -2447,7 +2601,7 @@ function priceLinkText(m, r) {
 
 const monthEnd = (key) => { const i = idx(key) + 1; return Date.UTC(yearOf(i), i % 12, 1) - DAY_MS; };
 const median = (a) => { if (!a.length) return undefined; const q = a.slice().sort((x, y) => x - y), k = q.length >> 1; return q.length % 2 ? q[k] : (q[k - 1] + q[k]) / 2; };
-const emptyChart = (el, text) => { el.chartObserver?.disconnect(); el.replaceChildren(text ? h("p", { class: "chart-note" }, text) : null); };
+const emptyChart = (el, text) => { el.chartObserver?.disconnect(); el.replaceChildren(text ? h("p", { class: "note" }, text) : null); };
 
 function renderQuality(m, changes, log) {
   const entries = (changes || []).filter((e) => e.date).slice().sort((a, b) => a.date.localeCompare(b.date));
@@ -2490,13 +2644,13 @@ function renderQuality(m, changes, log) {
     dstat("Figures tracked", count(drift.length), since ? `since ${DAY.format(dayOf(since))}` : "none yet"),
     dstat("Revised since first print", drift.length ? `${count(revised.length)} (${pct(revised.length / drift.length)})` : "–", "by 0.05 t or more, or withdrawn"),
     dstat("Typical revision", sizes.length ? tonnes(median(sizes)) : "–", "median size"),
-    dstat("Revision events", count(events.length), "recorded by the daily job"));
+    dstat("Revision events", count(events.length), "older figures included"));
   const top = sized.slice(0, 10).map((x) => ({ name: `${nameOf(x.code)} · ${mLabel(idx(x.month))}`, v: x.d, x }));
   if (top.length) {
     hbarChart($("chart-revisions"), { rows: top, label: "Bar chart of the largest revisions since first print, tonnes.",
       tipRows: (q) => [{ value: sv(q.v).textContent, label: "since first print", key: q.v >= 0 ? "buy" : "sell" },
         { value: tonnes(q.x.t), label: `first print, ${DAY.format(dayOf(q.x.date))}` }, { value: tonnes(q.x.now), label: "now" }] });
-  } else emptyChart($("chart-revisions"), "No revisions recorded yet.");
+  } else emptyChart($("chart-revisions"), "None of these figures has been revised since.");
   put("table-revisions", events.length ? tableDetails("Show revision events as a table",
     table("Revisions recorded by the daily job", ["Recorded", "Holder", "Month", "Was", "Now", "Change"],
       events.slice().reverse().map((x) => [DAY.format(dayOf(x.date)), nameOf(x.code), mLabel(idx(x.month)), tonnes(x.was), tonnes(x.t), sv(x.t - x.was)]), { scroll: true })) : null); // put(), not replaceChildren(): a bare null would print as "null"
@@ -2511,7 +2665,7 @@ function renderQuality(m, changes, log) {
   ] : dstat("Daily checks", "–", "no run log found"));
   foldSummary("quality",
     next === null ? `Every month to ${mLabel(m.newest)} is complete` : `${mLabel(next)} is ${pct(m.months.get(next).coverage)} reported${need.length ? `, waiting on ${need.slice(0, 2).map((d) => d.name).join(" and ")}${need.length > 2 ? " and others" : ""}` : ""}`,
-    c ? [" · daily checks ", h("span", { class: c.ok ? "pos" : "neg" }, `${c.passed} of ${c.runs} passed`)] : null);
+    c ? ["; daily checks ", h("span", { class: c.ok ? null : "bad-text" }, `${c.passed} of ${c.runs} passed`)] : null);
   const typical = (code) => median(lags.get(code) || []);
   const allLags = [...lags.values()].flat();
   const behind = active.filter((d) => m.newest - d.last >= 2).length;
@@ -2570,6 +2724,7 @@ function renderDollar(m, r, tic, cofer) {
     const usdV = goldBn(from, to);
     return `${signed(m.sumNet(from, to))}${usdV === null ? "" : ` (${signedBn(usdV)})`}`;
   };
+  const to12 = (i) => (i <= m.complete ? goldBn(i - 11, i) : null);
   if (tm.length >= 24) {
     const last = tm.at(-1), ago = tm.find((p) => p.i === last.i - 12), peak = tm.reduce((a, p) => (p.v >= a.v ? p : a), tm[0]);
     const freeze = tm.find((p) => p.i === idx("2022-02"));
@@ -2608,7 +2763,7 @@ function renderDollar(m, r, tic, cofer) {
     }
     $("cofer-sub").textContent = `Which currencies the world's foreign exchange reserves are held in, ${qName(first.q)} to ${qName(last.q)} (IMF COFER, shares of the reserves whose currency is reported; gold is not part of it). `
       + `The dollar: ${pct1(first.USD / 100)} then, ${pct1(last.USD / 100)} now. The euro took ${pts((last.EUR - first.EUR) / 100)} of that; the rest went to smaller currencies. `
-      + "Gold sits outside COFER, so this chart can't show the move into it; the Reserves section does.";
+      + "Gold sits outside COFER, so this chart can't show the move into it; the gold-in-reserves tile does.";
     const series = [
       { name: "US dollar", cls: "", key: "USD" },
       { name: "Euro", cls: "s2", key: "EUR" },
@@ -2625,11 +2780,15 @@ function renderDollar(m, r, tic, cofer) {
   } else $("cofer-block").hidden = true;
   put("dollar-stats", stats);
   const tl = tm.at(-1), tAgo = tl && tm.find((p) => p.i === tl.i - 12), cl = cq.at(-1);
-  foldSummary("dollar",
-    tl ? [`Foreign official Treasuries ${bn(tl.v)} in ${mLabel(tl.i)}`,
-      tAgo ? [" (", h("span", { class: tone(tl.v - tAgo.v, 0.5) }, `${arrow(tl.v - tAgo.v, 0.5)} ${signedBn(tl.v - tAgo.v)}`), " in 12 months)"] : null] : null,
-    tl && cq.length >= 8 ? "; " : null,
-    cq.length >= 8 ? `the dollar ${pct1(cl.USD / 100)} of FX reserves in ${qName(cl.q)}` : null);
+  const share = cq.length >= 8 ? `the dollar is ${pct(cl.USD / 100)} of currency reserves, from ${pct(cq[0].USD / 100)} in ${yearOf(cq[0].i)}` : null;
+  if (tm.length >= 24) {
+    const gb = to12(tl.i);
+    setFact("dollar", bn(tl.v), `of US Treasuries with foreign officials, ${mLabel(tl.i)}`, tm, { zero: true, from: `${yearOf(tm[0].i)}, ${bn(tm[0].v)}`, to: `${yearOf(tl.i)}, ${bn(tl.v)}` });
+    foldSummary("dollar", tAgo ? `${arrow(tl.v - tAgo.v, 0.5)} ${signedBn(tl.v - tAgo.v)} in a year, partly bond prices${has(gb) ? `; gold filed, ${signedBn(gb)}` : ""}. ` : null, share && cap(share));
+  } else {
+    setFact("dollar", pct1(cl.USD / 100), `of the world's currency reserves are in US dollars, ${qName(cl.q)}`, cq.map((p) => ({ i: p.i, v: p.USD })), { zero: true, from: `${yearOf(cq[0].i)}, ${pct(cq[0].USD / 100)}`, to: `${yearOf(cl.i)}, ${pct(cl.USD / 100)}` });
+    foldSummary("dollar", "Treasury holdings didn't load");
+  }
   const years = [...new Set([...tm.map((p) => yearOf(p.i)), ...cq.map((p) => yearOf(p.i))])].sort((a, b) => b - a);
   const byI = new Map(tm.map((p) => [p.i, p.v]));
   const rows = years.map((y) => {
@@ -2642,80 +2801,209 @@ function renderDollar(m, r, tic, cofer) {
       ["Year", "Treasuries, foreign official", "12-month change", "US dollar share", "Euro share", "Renminbi share", "Gold reported, 12 months"], rows, { scroll: true })));
 }
 
-/* ---------- Reported vs all central bank buying (WGC estimate, data/wgc_central_banks.json) ---------- */
+/* ---------- Unfiled: the World Gold Council's estimate against the filings ---------- */
 
-function renderUnreported(m, wgc) {
-  const sec = $("unreported");
-  const qs = Object.entries(wgc?.quarterly || {}).filter(([q, v]) => /^\d{4}-Q[1-4]$/.test(q) && Number.isFinite(v?.[0]))
-    .map(([q, [v, from]]) => ({ q, i: qIdx(q), v, from })).sort((a, b) => a.i - b.i);
-  const ys = Object.entries(wgc?.annual || {}).filter(([y, v]) => /^\d{4}$/.test(y) && Number.isFinite(v?.[0]))
-    .map(([y, [v, from]]) => ({ y: Number(y), v, from })).sort((a, b) => a.y - b.y);
-  if (!qs.length && !ys.length) { sec.hidden = true; return; }
-  for (const x of qs) x.rep = x.i <= m.complete && x.i - 2 > m.first ? m.sumNet(x.i - 2, x.i) : null;
-  for (const x of ys) { const yr = m.years.find((z) => z.i === x.y && !z.partial); x.rep = yr ? yr.v : null; }
-  const both = qs.filter((x) => x.rep !== null), latest = both.at(-1), last4 = both.slice(-4);
-  const sumW = (a) => a.reduce((t, x) => t + x.v, 0), sumR = (a) => a.reduce((t, x) => t + x.rep, 0);
-  // The share not in the filings only means something when reported buying lies between zero and the
-  // estimate. Turkey's sales made it −70 t in Q1 2026 (a "222%" share) and 2017's filings beat the
-  // estimate (a "0%" that was really −27%): those show a dash.
-  const share = (w, rp) => (w > 0 && rp >= 0 && rp <= w ? 1 - rp / w : null);
-  const hidden = (w, rp) => { const u = share(w, rp); return u === null ? "–" : pct(u); };
-  const latestY = ys.filter((x) => x.rep !== null).at(-1);
-  // Do the two at least agree on direction? The last four quarters against the four before, and
-  // each year against the one before it.
-  const prev4 = both.slice(-8, -4);
-  let against = "";
-  if (last4.length === 4 && prev4.length === 4 && sumW(prev4) > 0 && sumR(prev4) > 0) {
-    const f = sumR(last4) / sumR(prev4) - 1, w = sumW(last4) / sumW(prev4) - 1;
-    const move = (v) => (Math.abs(v) < 0.005 ? "unchanged" : `${v > 0 ? "up" : "down"} ${pct(Math.abs(v))}`);
-    const split = f > 0.005 && w < -0.005 ? ", so the rise in the filings may be more reporting, not more buying"
-      : f < -0.005 && w > 0.005 ? ", so the fall in the filings may be less reporting, not less buying" : "";
-    against = ` Against the 4 quarters before, the filings are ${move(f)} and the estimate is ${move(w)}${split}.`;
-  }
-  const yPairs = ys.filter((x) => x.rep !== null).map((x, k, a) => (k && a[k - 1].y === x.y - 1 ? (x.v > a[k - 1].v) === (x.rep > a[k - 1].rep) : null)).filter((x) => x !== null);
-  const agree = yPairs.length >= 5 ? ` Year to year the two moved the same way in ${yPairs.filter(Boolean).length} of ${yPairs.length} years.` : "";
-  $("unreported-sub").textContent = "The WGC's estimate of all central bank buying, including purchases no country reports, against the IMF filings read here."
-    + (last4.length ? ` Last ${plural(last4.length, "quarter")}: ${signed(sumW(last4))} estimated, ${signed(sumR(last4))} reported.${against}` : "");
-  foldSummary("unreported", last4.length
-    ? `Last ${plural(last4.length, "quarter")}: WGC estimate ${signed(sumW(last4))}, reported ${signed(sumR(last4))}`
-      + (share(sumW(last4), sumR(last4)) !== null ? `, so ${hidden(sumW(last4), sumR(last4))} not in the IMF filings` : "")
-    : "The WGC's estimate of all central bank buying against what is reported");
-  put("unreported-stats",
-    latest ? dstat(`WGC estimate, ${qName(latest.q)}`, signed(latest.v), `from the ${latest.from} report`) : null,
-    latest ? dstat(`Reported to the IMF, ${qName(latest.q)}`, signed(latest.rep), "this page's count") : null,
-    latest ? dstat("Not in the IMF filings", hidden(latest.v, latest.rep), `${qName(latest.q)} · ${hidden(sumW(last4), sumR(last4))} over the last ${last4.length} quarters`) : null,
-    latestY ? dstat(`${latestY.y}, whole year`, `${signed(latestY.v)} vs ${signed(latestY.rep)}`, `WGC estimate vs reported · ${hidden(latestY.v, latestY.rep)} not in the filings`) : null);
-  if (qs.length >= 4) {
-    const series = [
-      { name: "WGC estimate, all buying", cls: "s2", points: qs.map((x) => ({ i: x.i, v: x.v, q: x.q })) },
-      { name: "Reported to the IMF", cls: "", points: qs.map((x) => ({ i: x.i, v: x.rep, q: x.q })) },
-    ];
-    $("unreported-legend").replaceChildren(...series.map((sr) => h("span", {}, h("i", { class: sr.cls, "aria-hidden": "true" }), sr.name)));
-    multiLineChart($("chart-unreported"), {
-      series, height: (W) => (W >= 500 ? 200 : 180), tipTitle: (p) => qName(p.q),
-      label: `Line chart of quarterly central bank gold buying, World Gold Council estimate against the IMF-reported total, ${qName(qs[0].q)} to ${qName(qs.at(-1).q)}.`,
-      tipExtra: (k) => (qs[k].rep !== null ? [{ value: hidden(qs[k].v, qs[k].rep), label: "not in the IMF filings" }] : [{ value: "–", label: "quarter not yet complete in the IMF data" }]),
-    });
-  } else emptyChart($("chart-unreported"));
-  // The Overview's caveat gets the measured gap instead of a typed-in number that would go stale. It
-  // is this page's comparison (the WGC's estimate minus the IMF filings counted here), not a WGC
-  // figure, and one holder's swings sit inside it, so it says both.
-  if (last4.length && $("caveat-text")) {
-    const W = sumW(last4), R = sumR(last4), u = share(W, R);
-    const sw = m.sumSwing(last4[0].i - 2, latest.i);
-    $("caveat-text").textContent = `This page's comparison, not a WGC figure: the World Gold Council estimates central banks bought ${signed(W)} in the ${plural(last4.length, "quarter")} to ${qName(latest.q)}; IMF filings show ${signed(R)} (${SWING.name} ${signed(sw)} of that)`
-      + `${u !== null ? `, so about ${pct(u)} isn't in them` : ""}.${against}`;
-  }
-  $("unreported-note").replaceChildren(`Typed in by hand from the WGC's Gold Demand Trends${wgc.entered ? `, last on ${DAY.format(dayOf(wgc.entered))}` : ""}; it revises past quarters, sometimes by a lot.${agree} `
-    + "“Not in the IMF filings” is this page's comparison, one minus reported over estimated; a dash means reported buying was negative or above the estimate, so a share would mean nothing. Edit ",
-    h("a", { href: "https://github.com/Vasuki8/gold-tracker/edit/main/data/wgc_central_banks.json" }, "data/wgc_central_banks.json"), " after each quarterly report.");
-  const row = (x, name) => [name, signed(x.v), x.rep === null ? "–" : signed(x.rep), x.rep === null ? "–" : hidden(x.v, x.rep), x.from];
-  put("table-unreported",
-    qs.length ? tableDetails("Show quarters as a table", table("Quarterly central bank buying: WGC estimate vs reported to the IMF, tonnes", ["Quarter", "WGC estimate", "Reported", "Not in filings", "WGC figure from"],
-      qs.slice().reverse().map((x) => row(x, qName(x.q))), { scroll: true })) : null,
-    ys.length ? tableDetails("Show years as a table", table("Yearly central bank buying: WGC estimate vs reported to the IMF, tonnes", ["Year", "WGC estimate", "Reported", "Not in filings", "WGC figure from"],
-      ys.slice().reverse().map((x) => row(x, String(x.y))))) : null);
+// "The filings miss six tonnes in ten", from the share of the estimate that is in no filing.
+function missText(u) {
+  const n = Math.round(u * 10);
+  if (n <= 0) return "The filings catch nearly all of the buying";
+  if (n >= 10) return "The filings miss nearly all of the buying";
+  return `The filings miss ${n === 5 ? "half of what is bought" : `${WORDS[n]} ${n === 1 ? "tonne" : "tonnes"} in ten`}`;
 }
+
+function renderUnfiled(m, wgc) {
+  const c = wgcCompare(m, wgc);
+  if (!c.qs.length && !c.ys.length) {
+    $("unreported").hidden = true;
+    for (const a of document.querySelectorAll('.nav a[href="#unreported"]')) a.hidden = true;
+    return;
+  }
+  const u = c.now && unfiledShare(c.now.est, c.now.rep), when = c.now ? mFull(c.last4.at(-1).i) : "";
+  $("unreported-h").textContent = has(u) && c.now ? missText(u) : "The filings are not the whole story";
+  const sw = c.now ? m.sumSwing(c.last4[0].i - 2, c.last4.at(-1).i) : 0;
+  $("unreported-sub").textContent = c.now
+    ? `In the four quarters to ${when} the World Gold Council estimates central banks bought ${whole(c.now.est)}. The filings read here show ${whole(c.now.rep)}`
+      + `, ${SWING.name}'s ${whole(sw)} included. The gap is this page's comparison, not a Council figure.`
+    : "The World Gold Council estimates all central bank buying, including purchases no country reports.";
+
+  // One ingot per tonne of the estimate, filled from the left with what was filed.
+  const showWall = c.now && has(u);
+  $("chart-wall").hidden = $("wall-key").hidden = !showWall;
+  if (showWall) {
+    const all = Math.round(c.now.est), filed = Math.round(c.now.rep);
+    mountChart($("chart-wall"), (W) => {
+      const rows = W < 620 ? 22 : 16, cols = Math.ceil(all / rows), px = W / cols, py = px * 0.71, H = rows * py + 2;
+      let gold = "", dark = "";
+      for (let k = 0; k < all; k++) {
+        const d = ingot(Math.floor(k / rows) * px + px * 0.05, H - 1 - (k % rows) * py, px * 0.9, py * 0.8);
+        if (k < filed) gold += d; else dark += d;
+      }
+      return s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${all} ingots, one for each tonne central banks are estimated to have bought: ${filed} are in the filings, ${all - filed} are not.` },
+        s("path", { d: dark, class: "ingot night" }), s("path", { d: gold, class: "ingot b1" }));
+    });
+    put("wall-key", h("span", {}, h("strong", {}, bare(filed)), "filed with the IMF"), h("span", {}, h("strong", {}, bare(all - filed)), "estimated, but not in the filings"));
+  }
+  renderQuarters(m, wgc, c);
+}
+
+function renderQuarters(m, wgc, c) {
+  const { qs, ys } = c;
+  $("quarters-legend").replaceChildren(h("span", {}, h("i", { class: "est", "aria-hidden": "true" }), "Estimated in all"),
+    h("span", {}, h("i", { class: "box", "aria-hidden": "true" }), "Filed with the IMF"), h("span", {}, h("i", { class: "sell", "aria-hidden": "true" }), "Filed, net selling"));
+  if (qs.length >= 4) {
+    mountChart($("chart-quarters"), (W, tip) => {
+      const H = W >= 500 ? 230 : 200, M = { t: 10, r: 6, b: 30, l: 50 }, pw = W - M.l - M.r, ph = H - M.t - M.b, band = pw / qs.length, bw = Math.min(44, band * 0.74);
+      const vs = qs.flatMap((x) => [x.v, x.rep ?? 0]), yt = niceTicks(Math.min(0, ...vs), Math.max(0, ...vs), 4), Y = (v) => M.t + ph - ((v - yt.lo) / (yt.hi - yt.lo)) * ph;
+      const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Column chart of quarterly central bank gold buying, the World Gold Council's estimate and the part filed with the IMF, ${qName(qs[0].q)} to ${qName(qs.at(-1).q)}.` });
+      yGrid(svg, yt, Y, M.l, M.l + pw, tickSigned);
+      qs.forEach((x, k) => {
+        const cx = M.l + band * (k + 0.5), a = cx - bw / 2, b = cx - bw * 0.32, y = Number(x.q.slice(0, 4));
+        svg.append(s("path", { d: vbarPath(a, Y(0), Y(x.v), bw, 2), class: "est" }));
+        if (x.rep) svg.append(s("path", { d: vbarPath(b, Y(0), Y(x.rep), bw * 0.64, 2), class: `bar ${x.rep >= 0 ? "buy" : "sell"}` }));
+        if (x.q.endsWith("Q1") || (k === 0 && !qs.slice(1, 3).some((q) => q.q.endsWith("Q1")))) svg.append(s("text", { x: a, y: H - 10, class: "tick" }, String(y)));
+      });
+      svg.append(s("line", { x1: M.l, x2: M.l + pw, y1: Y(0), y2: Y(0), class: "baseline" }));
+      hoverLayer(svg, {
+        positions: qs.map((_, k) => M.l + band * (k + 0.5)),
+        show(k) {
+          const x = qs[k];
+          fillTip(tip, qName(x.q), [{ value: signed(x.v), label: "estimated in all", key: "est" },
+            x.rep === null ? { value: "–", label: "quarter not complete in the filings" } : { value: signed(x.rep), label: "filed", key: x.rep >= 0 ? "buy" : "sell" },
+            ...(x.rep === null ? [] : [{ value: unfiledText(x.v, x.rep), label: "not in the filings" }])]);
+          placeTip(tip, $("chart-quarters"), M.l + band * (k + 0.5), Y(Math.max(x.v, x.rep ?? 0)));
+        },
+        hide() { tip.hidden = true; },
+      });
+      return svg;
+    });
+  } else emptyChart($("chart-quarters"));
+
+  const last = c.both.at(-1);
+  foldSummary("quarters", last ? `${qName(last.q)}: ${whole(last.v)} estimated, ${whole(last.rep)} filed` : null,
+    c.agree ? `${last ? ". " : ""}The two moved the same way in ${c.agree.n} of ${c.agree.of} years` : null);
+  put("quarters-text",
+    c.agree ? h("p", {}, `Year to year the estimate and the filings moved the same way in ${c.agree.n} of ${c.agree.of} years, so neither stands in for the other.`) : null,
+    h("p", {}, "A share is given only where the filings lie between zero and the estimate. Net selling in a quarter, or filings above the estimate, would make it meaningless: those show a dash in the table."),
+    h("p", {}, "The gap is not all secret buying. It takes in anything the two count differently, and holders that publish their gold but aren't in the IMF file, such as Uzbekistan."),
+    h("p", {}, `The Council revises past quarters, sometimes by a lot. Its figures are typed in by hand from Gold Demand Trends${wgc?.entered ? `, last on ${DAY.format(dayOf(wgc.entered))}` : ""}: `,
+      h("a", { href: "https://github.com/Vasuki8/gold-tracker/edit/main/data/wgc_central_banks.json" }, "edit the file"), " after each quarterly report."));
+  const row = (x, name) => [name, signed(x.v), x.rep === null ? "–" : signed(x.rep), x.rep === null ? "–" : unfiledText(x.v, x.rep), x.from];
+  const cols = ["WGC estimate", "Filed", "Not in the filings", "WGC figure from"];
+  put("table-unreported",
+    qs.length ? tableDetails("Show quarters as a table", table("Quarterly central bank buying: WGC estimate vs filed with the IMF, tonnes", ["Quarter", ...cols], qs.slice().reverse().map((x) => row(x, qName(x.q))), { scroll: true })) : null,
+    ys.length ? tableDetails("Show years as a table", table("Yearly central bank buying: WGC estimate vs filed with the IMF, tonnes", ["Year", ...cols], ys.slice().reverse().map((x) => row(x, String(x.y))))) : null);
+}
+
+/* ---------- Context: one number and one line each, the full section inside ---------- */
+
+// The tile's face: its number, what the number is, and the series behind it from first to last (or
+// a picture of its own).
+function setFact(id, num, what, points = [], { from = "", to = "", gold = false, zero = false, pic = null } = {}) {
+  $(`${id}-num`).textContent = num;
+  $(`${id}-what`).textContent = what;
+  if (pic) { put(`${id}-pic`, pic); return; }
+  if (points.length < 2) { put(`${id}-pic`); return; }
+  const W = 300, H = 58, vs = points.map((p) => p.v), lo = Math.min(...vs, zero ? 0 : Infinity), hi = Math.max(...vs), x0 = points[0].i, x1 = points.at(-1).i;
+  const X = (i) => ((i - x0) / (x1 - x0)) * W, Y = (v) => H - 3 - ((v - lo) / (hi - lo || 1)) * (H - 6);
+  put(`${id}-pic`, s("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" },
+    zero && lo < 0 ? s("path", { d: `M0 ${Y(0)}H${W}`, class: "gridline", "vector-effect": "non-scaling-stroke" }) : null,
+    s("path", { d: points.map((p, k) => `${k ? "L" : "M"}${X(p.i).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(""), class: `spk${gold ? " gold" : ""}`, "vector-effect": "non-scaling-stroke" })),
+  h("span", { class: "ends" }, h("span", {}, from), h("span", {}, to)));
+}
+
+// A year's mine output as 100 ingots: what central banks filed buying, what the World Gold Council
+// estimates on top of that, and the rest.
+function mineIngots(share, est) {
+  const paths = { b1: "", out: "", night: "", steel: "" };
+  const filed = Math.round(Math.abs(share) * 100), all = Math.max(filed, Math.round((est ?? 0) * 100));
+  for (let k = 0; k < 100; k++) paths[k < filed ? (share < 0 ? "out" : "b1") : k < all ? "night" : "steel"] += ingot(Math.floor(k / 5) * 15 + 0.7, 57 - (k % 5) * 11.4, 13.6, 9.4);
+  return s("svg", { viewBox: "0 0 300 58", role: "img", "aria-label": `Of 100 ingots mined, ${filed} are ${share < 0 ? "sales" : "purchases"} filed by central banks${all > filed ? ` and ${all - filed} more are estimated` : ""}` },
+    Object.entries(paths).map(([key, d]) => (d ? s("path", { d, class: `ingot ${key}` }) : null)));
+}
+
+/* ---------- Record: what changed, the daily check, the journal ---------- */
+
+// The last few updates that moved something, one line each; the full log is a tile below.
+function renderLately(changes) {
+  const rows = [];
+  for (const e of (changes || []).filter((x) => x.date).slice().reverse()) {
+    const a = e.gauge?.after, b = e.gauge?.before;
+    const moves = (e.items || []).map((x) => ({ x, v: x.kind === "revised" ? x.t - x.was : x.kind === "gone" ? -x.was : x.move }))
+      .filter((y) => has(y.v) && Math.abs(y.v) >= 0.05).sort((p, q) => Math.abs(q.v) - Math.abs(p.v));
+    const bits = [];
+    if (a && b && idx(a.complete) > idx(b.complete)) bits.push(`${mLabel(idx(a.complete))} entered the totals: ${whole(a.r12)} over 12 months, all holders`);
+    if (crossed(e)) bits.push(crossed(e));
+    if (moves.length) {
+      bits.push(moves.slice(0, 2).map(({ x, v }) => `${nameOf(x.code)} ${x.kind === "revised" ? "revised by " : x.kind === "gone" ? "withdrew a figure, " : ""}${signed(v)} for ${MONTH_ONLY.format(asDate(idx(x.month)))}`).join(", ")
+        + (moves.length > 2 ? ` and ${moves.length - 2} more` : ""));
+    }
+    if (bits.length) rows.push([e.date, cap(bits.join(". "))]);
+    if (rows.length === 5) break;
+  }
+  const DM = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", timeZone: "UTC" });
+  put("lately", rows.length ? rows.map(([d, t]) => h("li", {}, h("time", { datetime: d }, DM.format(dayOf(d))), h("span", {}, t))) : h("li", {}, h("span", {}, "–"), h("span", {}, "No change recorded yet.")));
+}
+
+const CHECK_SHOWN = 60; // days in the row of ingots
+
+// One ingot per day: solid when the job ran and passed, hollow when it never ran or failed.
+function renderCheck(log, now = Date.now()) {
+  const c = checksInfo(log, now);
+  if (!c) { put("check-days"); $("check-text").textContent = "No run log found, so there is nothing to show."; return; }
+  const good = new Set(log.filter((x) => x.result === "pass").map((x) => x.run_at_utc.slice(0, 10)));
+  const ran = new Set(log.map((x) => x.run_at_utc.slice(0, 10)));
+  const start = dayOf(log[0].run_at_utc.slice(0, 10)), days = [];
+  for (let t = start; t <= now; t += DAY_MS) {
+    const day = new Date(t).toISOString().slice(0, 10);
+    if (ran.has(day)) days.push({ t, ok: good.has(day) }); else if (c.missed.includes(t)) days.push({ t, ok: false });
+  }
+  const shown = days.slice(-CHECK_SHOWN), across = 20, rows = Math.ceil(shown.length / across);
+  let gold = "", out = "";
+  shown.forEach((d, k) => { const p = ingot((k % across) * 17 + 1, Math.floor(k / across) * 15 + 12, 14, 9.5); if (d.ok) gold += p; else out += p; });
+  const bad = days.filter((d) => !d.ok);
+  put("check-days", s("svg", { viewBox: `0 0 ${across * 17} ${rows * 15}`, role: "img", "aria-label": `${days.length} days, ${bad.length} of them without a check that passed` },
+    gold ? s("path", { d: gold, class: "ingot b1" }) : null, out ? s("path", { d: out, class: "ingot out" }) : null));
+  const failed = c.runs - c.passed, names = c.missed.slice(-3).map((t) => DAY.format(t));
+  $("check-text").textContent = `Checked on ${days.length - bad.length} of ${plural(days.length, "day")} since ${DAY.format(start)}${shown.length < days.length ? ` (the last ${shown.length} shown)` : ""}; `
+    + `${failed ? `${failed} of ${c.runs} runs failed` : `all ${plural(c.runs, "run")} passed`}. `
+    + (c.missed.length ? `No run on ${and(names)}${c.missed.length > names.length ? ` and ${plural(c.missed.length - names.length, "earlier day")}` : ""}. Each run reads the full series, so the next one catches up. ` : "")
+    + `Last check ${c.age} ago.`;
+}
+
+function renderJournalLatest(m, j) {
+  $("journal-latest").hidden = !j;
+  if (!j) return;
+  const e = journalEntries().at(-1);
+  if (!e) { put("journal-last", h("p", { class: "sub" }, "No entries yet. Write down what you decided and why, so the next crossing has something to be read against.")); return; }
+  const p = m.rolling12.at(-1);
+  put("journal-last", h("div", {}, h("p", { class: "small" }, `${DAY.format(dayOf(e.date))}. The total is now ${whole(p.v)}, all holders (${whole(p.x)} without ${SWING.name}).`), h("p", {}, e.text)));
+}
+
+/* ---------- The header: mark the section in view ---------- */
+
+// The section being read is the last one whose top has passed the upper third of the window; at the
+// bottom of the page it is the last one. A click marks its target at once and holds it until the
+// reader scrolls by hand, since a short last section can't reach the top.
+function scrollSpy() {
+  const links = [...document.querySelectorAll(".nav a")].filter((a) => !a.hidden);
+  const bands = links.map((a) => document.getElementById(a.getAttribute("href").slice(1)));
+  let held = false, queued = false;
+  const mark = (k) => links.forEach((a, j) => (j === k ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+  const update = () => {
+    queued = false;
+    if (held) return;
+    const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+    mark(end && scrollY > 0 ? bands.length - 1 : Math.max(0, bands.findLastIndex((b) => b.getBoundingClientRect().top <= innerHeight / 3)));
+  };
+  const soon = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+  addEventListener("scroll", soon, { passive: true });
+  addEventListener("resize", soon);
+  links.forEach((a, k) => a.addEventListener("click", () => { mark(k); held = true; }));
+  for (const type of ["wheel", "touchmove", "keydown", "pointerdown"]) addEventListener(type, (ev) => { if (!ev.target.closest?.(".nav")) held = false; }, { passive: true });
+  update();
+}
+
+/* ---------- Loading ---------- */
 
 async function getJSON(url) {
   const res = await fetch(url, { cache: "no-cache" });
@@ -2733,8 +3021,7 @@ async function getLog(url) {
 }
 
 async function main() {
-  // Before anything draws: on a phone the less important cards start closed (data-open-wide in
-  // index.html); a chart inside one draws when it is opened, like the Context tiles.
+  // Before anything draws: on a phone the line tester starts closed.
   if (!matchMedia("(min-width: 721px)").matches) for (const d of document.querySelectorAll("details[data-open-wide]")) d.open = false;
   let raw, rr = null, log = null, changes = null, journal = null, tic = null, cofer = null, wgc = null;
   try {
@@ -2748,52 +3035,74 @@ async function main() {
     return;
   }
   $("status").hidden = true;
+  $("main").hidden = false; // before drawing: charts measure their containers
   const m = buildModel(raw);
   const r = buildReserves(rr, m);
   JOURNAL = journal;
-  renderHero(m);
-  renderKpis(m);
-  renderLatest(m, changes);
-  renderHealth(checksInfo(log));
-  renderRolling(m, r);
-  wireTrendRange(m, r);
-  renderJournal(m, journal, r);
-  renderUnreported(m, wgc);
-  renderYears(m);
-  renderMonthly(m);
-  renderUpdates(changes);
-  renderQuality(m, changes, log);
-  renderWho(m);
-  renderGroups(m);
+  WGC = wgc;
+
+  // The view opens as a link asks (?basis=, ?view=, ?range=), else on the figure the trigger is read against.
+  const own = triggerRule(), opens = own ? own.ex : false;
+  VIEW.x = params.get("basis") === "without" ? true : params.get("basis") === "all" ? false : opens;
+  VIEW.line = own ? own.t : null;
+  VIEW.view = params.get("view") === "year" || location.hash === "#years" ? "year" : "total";
+  VIEW.years = [5, 10].includes(Number(params.get("range"))) ? Number(params.get("range")) : 0;
 
   const sel = $("country-select");
   for (const d of m.holders.slice().sort((a, b) => b.latest - a.latest)) {
     // A stale holder's figure can be years old (Croatia's is from 2001): its month goes in the label.
-    sel.append(h("option", { value: d.code }, `${d.name} · ${tonnes(d.latest)}${d.stale ? ` · ${mLabel(d.last)}` : ""}`));
+    sel.append(h("option", { value: d.code }, `${d.name}${d.stale ? `, ${mLabel(d.last)}` : ""}`));
   }
   const topBuyer = m.byCountry.slice().sort((a, b) => b.v - a.v)[0];
-  const defaultHolder = topBuyer ? topBuyer.d.code : "USA";
+  const defaultHolder = topBuyer ? topBuyer.d.code : m.holders[0].code;
+  const motion = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
   const select = (code, scroll) => {
     sel.value = code;
     renderCountry(m, r, code);
     setParam("holder", code === defaultHolder ? null : code);
-    // On a wide screen the holder card sits beside the table, so only scroll when it is out of view.
-    if (scroll) $("country").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+    // On a wide screen the holder panel sits beside the racks, so only scroll when it is out of view.
+    if (scroll) $("country").scrollIntoView({ behavior: motion(), block: "nearest" });
   };
   sel.addEventListener("change", () => select(sel.value, false));
+  const asked = params.get("holder");
+  sel.value = m.holders.some((d) => d.code === asked) ? asked : defaultHolder;
+
+  // Everything the basis switch redraws: the level, the history, what moved the total, the racks.
+  const drawBasis = () => { renderLevel(m, wgc); renderHistory(m, r); renderMoved(m); renderRacks(m, select); };
+  drawBasis();
+  wireSeg("basis", VIEW.x ? "x" : "v", (v) => { VIEW.x = v === "x"; drawBasis(); setParam("basis", VIEW.x === opens ? null : VIEW.x ? "without" : "all"); });
+  wireSeg("trend-view", VIEW.view, (v) => { VIEW.view = v; renderHistory(m, r); setParam("view", v === "year" ? v : null); });
+  wireSeg("trend-range", VIEW.years, (v) => { VIEW.years = Number(v); renderHistory(m, r); setParam("range", v); });
+  wireSeg("racks-sort", VIEW.sort, (v) => { VIEW.sort = v; renderRacks(m, select); });
+  wireTester(m, r);
+
+  renderHealth(checksInfo(log));
+  renderJournal(m, journal, r);
+  renderJournalLatest(m, journal);
+  renderUnfiled(m, wgc);
+  renderMonthly(m);
+  renderLately(changes);
+  renderCheck(log);
+  renderUpdates(changes);
+  renderQuality(m, changes, log);
+  renderGroups(m);
   renderMomentum(m, select);
   renderBreadth(m);
   if (r && r.worldSeries.length) renderShare(m, r);
   else $("reserves").hidden = true;
   renderDollar(m, r, tic, cofer);
   renderBoard(m, r, select);
-  const asked = params.get("holder");
-  select(m.holders.some((d) => d.code === asked) ? asked : defaultHolder, false);
-  setupCompare(m);
+  select(sel.value, false);
+  const compareWith = setupCompare(m);
+  $("country-compare").addEventListener("click", () => {
+    compareWith(sel.value);
+    openFold("compare");
+    $("compare").scrollIntoView({ behavior: motion(), block: "start" });
+  });
   renderNotes(m, r);
   scrollSpy();
-  // Any in-page link to a folded section opens it (tabs, the Sections menu, links in the text),
-  // and so does a #section in a shared link or typed in the address bar.
+  // Any in-page link to a closed tile opens it, and so does a #tile in a shared link or typed in the
+  // address bar.
   document.addEventListener("click", (ev) => {
     const a = ev.target.closest?.('a[href^="#"]');
     if (a) openFold(a.getAttribute("href").slice(1));
@@ -2803,9 +3112,8 @@ async function main() {
   const target = location.hash && $(location.hash.slice(1));
   if (target) { openFold(target.id); target.scrollIntoView(); }
   const jumpedTo = scrollY;
-  // These two last, and not awaited: other sources must never hold up the IMF sections. They add
-  // over a thousand pixels above the later sections when they land, so a reader who jumped to
-  // #section and hasn't scrolled since is put back on it.
+  // These two last, and not awaited: other sources must never hold up the IMF sections. Their tiles
+  // grow a little when they land, so a reader who jumped below them and hasn't scrolled is put back.
   Promise.allSettled([loadProduction(m, r), loadFunds()]).then(() => {
     if (target && Math.abs(scrollY - jumpedTo) < 2) target.scrollIntoView();
   });
