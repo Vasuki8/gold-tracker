@@ -4,24 +4,29 @@ What changed in the IMF gold data since the last commit, and is it worth an aler
 
 Compares the previous gold_tonnes.json (the last committed copy) with the one just fetched:
 - per holder: months that are new, revised (by 0.05 t or more) or gone;
-- the page's headline gauge before and after: 12-month net, last 3 months, and the word the page
-  shows ("Speeding up", "Slowing", ...), plus the 12-month and 3-month figures without Turkey
-  (r12x, prev12x, r3x), whose swings can move the headline on their own. This is a port of buildModel()/trendWord() in
-  assets/app.js, kept to the parts the gauge needs; the two must count a month the same way.
+- the page's headline gauge before and after: 12-month net and last 3 months, the same without
+  Turkey (r12x, prev12x, r3x), whose swings can move the headline on their own, and where the total
+  stands against the owner's trigger in data/journal.json (line). This is a port of buildModel()/
+  triggerRule()/triggerRuns() in assets/app.js, kept to the parts the gauge needs; the two must
+  count a month the same way.
 
 When anything changed it appends one entry to --log (data/changes.json, one entry per line,
 newest last), which the page's Updates panel reads. It then decides whether the news is worth an
-alert: a month entering the totals, the gauge's word changing, or one big move. With --issue it
+alert: a month entering the totals, the 12-month total crossing the trigger, or one big move. (Until
+2026-12-25 the gauge also carried a word, "Speeding up" or "Slowing"; it was mostly noise. Older log
+entries still have it.) With --issue it
 opens a GitHub issue for that, assigned to the repo owner, so GitHub emails them. Without --issue
 it only prints what the issue would say.
 
     python spike/changes.py --old OLD.json --new data/gold_tonnes.json --log data/changes.json
     python spike/changes.py ... --issue            # the daily job (GITHUB_TOKEN, GITHUB_REPOSITORY)
     python spike/changes.py ... --date 2026-11-08  # backfill an entry under a given date
+    python spike/changes.py ... --journal FILE     # the trigger (default data/journal.json)
 
 Standard library only. Exit code 0 = done (with or without news), 1 = the issue couldn't be opened.
 """
 import json
+import math
 import os
 import sys
 import urllib.error
@@ -32,6 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fetch_irfcl import pop_option  # noqa: E402
 
+JOURNAL = Path(__file__).resolve().parent.parent / "data" / "journal.json"
 # Same rules as assets/app.js.
 COVERAGE_MIN = 0.9
 STALE_MONTHS = 6
@@ -94,17 +100,31 @@ def change(s, i):
     return None
 
 
-def trend_word(r12, pace):
-    tol = max(0.15 * abs(r12), 20)
-    diff = pace - r12
-    if abs(diff) <= tol:
-        return "Steady pace" if r12 >= 0 else "Selling at a steady pace"
-    if r12 >= 0:
-        return "Speeding up" if diff > 0 else "Slowing"
-    return "Selling faster" if diff < 0 else "Selling slower"
+def trigger_rule(journal):
+    """journal.json's trigger as triggerRule() in app.js reads it, or None. The file is edited by hand:
+    anything unusable means no trigger, never a failed run."""
+    tr = journal.get("trigger") if isinstance(journal, dict) else None
+    t = tr.get("t") if isinstance(tr, dict) else None
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t):
+        return None
+    months = tr.get("months")
+    months = int(months) if isinstance(months, (int, float)) and not isinstance(months, bool) and months >= 1 and months == int(months) else 1
+    ex = str(tr.get("basis") or "").strip().lower() == f"without {name(SWING).lower()}"
+    return {"t": t, "basis": f"without {name(SWING)}" if ex else "all holders", "months": months}
 
 
-def gauge(raw):
+def read_rule(path):
+    try:
+        rule = trigger_rule(json.loads(Path(path).read_text(encoding="utf-8")))
+    except (OSError, ValueError) as e:
+        print(f"WARN could not read the trigger from {path}: {e}")
+        return None
+    if rule is None:
+        print(f"WARN no usable trigger in {path}: crossings are not checked")
+    return rule
+
+
+def gauge(raw, rule=None):
     hs = series_of(raw)
     if not hs:
         return None
@@ -131,11 +151,39 @@ def gauge(raw):
         return sum(net.get(i, 0) - (swing.get(i, 0) if without else 0) for i in range(a, b + 1))
 
     r12, prev12, r3 = sum_net(complete - 11, complete), sum_net(complete - 23, complete - 12), sum_net(complete - 2, complete)
-    return {"complete": key(complete), "newest": key(newest), "r12": round(r12, 1), "prev12": round(prev12, 1),
-            "r3": round(r3, 1), "word": trend_word(r12, r3 * 4),
-            "r12x": round(sum_net(complete - 11, complete, True), 1), "prev12x": round(sum_net(complete - 23, complete - 12, True), 1),
-            "r3x": round(sum_net(complete - 2, complete, True), 1),
-            "pending": {key(i): round(coverage[i], 3) for i in range(complete + 1, newest + 1)}}
+    out = {"complete": key(complete), "newest": key(newest), "r12": round(r12, 1), "prev12": round(prev12, 1),
+           "r3": round(r3, 1),
+           "r12x": round(sum_net(complete - 11, complete, True), 1), "prev12x": round(sum_net(complete - 23, complete - 12, True), 1),
+           "r3x": round(sum_net(complete - 2, complete, True), 1),
+           "pending": {key(i): round(coverage[i], 3) for i in range(complete + 1, newest + 1)}}
+    if rule:
+        # How many complete months in a row, up to the latest, the 12-month total has been below the line.
+        ex, below, i = rule["basis"] != "all holders", 0, complete
+        while i >= first + 12 and sum_net(i - 11, i, ex) < rule["t"]:
+            below, i = below + 1, i - 1
+        out["line"] = {**rule, "v": round(sum_net(complete - 11, complete, ex), 1), "below": below}
+    return out
+
+
+def is_below(line):
+    """Below the trigger for as many months in a row as the journal says count."""
+    return line["below"] >= line["months"]
+
+
+def crossing(before, after):
+    """-> "below", "above" or None: did this update take the 12-month total across the trigger?"""
+    b, a = (before or {}).get("line"), (after or {}).get("line")
+    if not a or not b or is_below(a) == is_below(b):
+        return None
+    return "below" if is_below(a) else "above"
+
+
+def line_text(line):
+    """Where the total stands: '189.9 t above', or '12.0 t below, 2 months in a row'."""
+    gap = line["v"] - line["t"]
+    if not line["below"]:
+        return f"{abs(gap):,.1f} t above"
+    return f"{abs(gap):,.1f} t below, {plural(line['below'], 'month')}{' in a row' if line['below'] > 1 else ''}"
 
 
 def diff(old, new):
@@ -162,8 +210,10 @@ def news(entry):
     lines = []
     if b and a and idx(a["complete"]) > idx(b["complete"]):
         lines.append(f"Totals now complete through {label(idx(a['complete']))} (were through {label(idx(b['complete']))}).")
-    if b and a and a["word"] != b["word"]:
-        lines.append(f"Direction changed: {b['word']} → {a['word']}.")
+    way = crossing(b, a)
+    if way:
+        ln = a["line"]
+        lines.append(f"{'Below' if way == 'below' else 'Back above'} your trigger: 12-month net, {ln['basis']}, is {signed(ln['v'])} against your line at {signed(ln['t'])}.")
     for x in entry["items"]:
         if x["kind"] == "new" and x.get("move") is not None and abs(x["move"]) >= BIG_MOVE_T:
             lines.append(f"Big move: {name(x['code'])} {signed(x['move'])} in {label(idx(x['month']))}.")
@@ -178,10 +228,18 @@ def signed(v):
 
 def issue_text(entry, lines, page_url):
     a, b = entry["gauge"]["after"], entry["gauge"]["before"]
-    head = [x for x in lines if not x.startswith(("Big move", "Revision"))]
-    title_bits = [label(idx(a["complete"])) + " in the totals"] if any(x.startswith("Totals") for x in head) else []
-    title_bits.append(a["word"])
-    title = f"Gold reserves update: {' · '.join(title_bits)} ({signed(a['r12'])} over 12 months)"
+    # The title says what happened: a crossing first, then the month, else the biggest single item.
+    bits = []
+    way = crossing(b, a)
+    if way:
+        bits.append("below your trigger" if way == "below" else "back above your trigger")
+    if any(x.startswith("Totals") for x in lines):
+        bits.append(label(idx(a["complete"])) + " in the totals")
+    if not bits:
+        bits = [x.split(": ", 1)[1].rstrip(".") for x in lines[:2]]
+        if len(lines) > 2:
+            bits.append(f"{len(lines) - 2} more")
+    title = f"Gold reserves update: {' · '.join(bits)} (12 months: {signed(a['r12'])}, {signed(a['r12x'])} without Turkey)"
     rows = [
         "| | Before | Now |", "|---|---:|---:|",
         f"| Totals complete through | {label(idx(b['complete']))} | {label(idx(a['complete']))} |",
@@ -189,8 +247,10 @@ def issue_text(entry, lines, page_url):
         f"| Last 3 months | {signed(b['r3'])} | {signed(a['r3'])} |",
         f"| 12 months, without Turkey | {signed(b['r12x']) if 'r12x' in b else '–'} | {signed(a['r12x'])} |",
         f"| Last 3 months, without Turkey | {signed(b['r3x']) if 'r3x' in b else '–'} | {signed(a['r3x'])} |",
-        f"| Gauge | {b['word']} | {a['word']} |",
     ]
+    if a.get("line") and b.get("line"):
+        ln = a["line"]
+        rows.append(f"| Against your trigger ({signed(ln['t'])}, {ln['basis']}) | {line_text(b['line'])} | {line_text(ln)} |")
     moves = sorted((x for x in entry["items"] if x["kind"] == "new" and x.get("move") not in (None, 0)),
                    key=lambda x: -abs(x["move"]))[:8]
     body = ["What triggered this alert:", "", *[f"- {x}" for x in lines], "", *rows, ""]
@@ -240,6 +300,7 @@ def main(argv):
     new_arg, argv = pop_option(argv, "--new")
     log_arg, argv = pop_option(argv, "--log")
     date_arg, argv = pop_option(argv, "--date")
+    journal_arg, argv = pop_option(argv, "--journal")
     post = "--issue" in argv
     if not new_arg:
         print(__doc__)
@@ -257,7 +318,8 @@ def main(argv):
     if not items:
         print("No change in the IMF gold data since the last commit.")
         return 0
-    before, after = gauge(old), gauge(new)
+    rule = read_rule(journal_arg or JOURNAL)
+    before, after = gauge(old, rule), gauge(new, rule)
     counts = {k: sum(1 for x in items if x["kind"] == k) for k in ("new", "revised", "gone")}
     entry = {
         "date": date_arg or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
@@ -267,7 +329,7 @@ def main(argv):
         "items": sorted(items, key=lambda x: (x["kind"] != "revised", -abs(x.get("move") or 0), x["code"], x["month"]))[:MAX_ITEMS],
     }
     print(f"Changed: {counts['new']} new, {counts['revised']} revised, {counts['gone']} removed. "
-          f"Gauge {before['complete']} {before['word']} {before['r12']:+} t -> {after['complete']} {after['word']} {after['r12']:+} t")
+          f"Gauge {before['complete']} {before['r12']:+} t -> {after['complete']} {after['r12']:+} t")
     if log_arg:
         append_entry(Path(log_arg), entry)
         print(f"Appended to {log_arg}")

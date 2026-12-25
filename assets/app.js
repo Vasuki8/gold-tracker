@@ -34,7 +34,7 @@ const BUY_T = 0.1; // a month with an increase of at least 0.1 t counts as a pur
 const BREADTH_T = 1; // a holder is "adding" when its 12-month change is at least +1 t ("reducing": -1 t)
 // The holder whose swings move the headline most: Turkey carries the largest activity weight, and its
 // figure also moves with gold Turkish banks place with the central bank and with swaps at home (−129 t
-// in Mar 2026, rebuilt since). The headline, the pace and the trend show a figure without it beside
+// in Mar 2026, rebuilt since). The headline and the trend show a figure without it beside
 // the full one; the trigger can be read against it.
 const SWING = { code: "TUR", name: "Turkey" };
 const OZ_PER_TONNE = 32150.7466;
@@ -264,6 +264,7 @@ function buildModel(raw) {
   // a different window from everyone else: Poland can't read +133 t in one table and +158 t in the next.
   for (const d of holders) {
     d.w12 = sumOver(d, win.from, win.to);
+    d.p12 = sumOver(d, win.from - 12, win.to - 12);
     d.after = d.last > win.to ? sumOver(d, win.to + 1, d.last) : undefined;
   }
 
@@ -955,7 +956,7 @@ function renderLatest(m, changes) {
       : moves[0] ? ` (biggest: ${one(moves[0].x, moves[0].v)})`
       : ` (${listed}, no change)`;
     const effect = a && b && idx(a.complete) > idx(b.complete) ? `${mLabel(idx(a.complete))} entered the totals`
-      : a && b && a.word !== b.word ? `the gauge went from ${b.word} to ${a.word}` : "nothing entered the totals";
+      : "nothing entered the totals";
     parts.push(h("strong", {}, `Latest IMF update, ${DAY.format(dayOf(e.date))}: `), `${what}${big}; ${effect}. `);
   } else {
     parts.push(h("strong", {}, "No IMF update recorded yet. "));
@@ -963,17 +964,28 @@ function renderLatest(m, changes) {
   if (next !== null) {
     parts.push(`Next: ${mLabel(next)} enters the totals once `,
       need.length ? `${need.slice(0, 3).map((d) => d.name).join(", ")}${need.length > 3 ? ` and ${need.length - 3} more` : ""} ${need.length === 1 ? "files" : "file"}. ` : "a few more holders file. ");
+    // What it will do to the headline: the month so far against the one that leaves the window.
+    const so = m.months.get(next), out = m.months.get(next - 12), top = so.contrib[0];
+    if (out) parts.push(`So far it stands at ${signed(so.net)}${top ? ` (${top.d.name} ${signed(top.c)})` : ""}, and it will replace ${signed(out.net)} from ${mLabel(next - 12)}. `);
   }
   parts.push(h("a", { href: "#updates" }, "All updates"));
   put("latest", parts);
 }
 
-function trendWord(r12, pace) {
-  const tol = Math.max(0.15 * Math.abs(r12), 20);
-  const diff = pace - r12;
-  if (Math.abs(diff) <= tol) return { icon: "●", text: r12 >= 0 ? "Steady pace" : "Selling at a steady pace" };
-  if (r12 >= 0) return diff > 0 ? { icon: "▲", text: "Speeding up" } : { icon: "▼", text: "Slowing" };
-  return diff < 0 ? { icon: "▼", text: "Selling faster" } : { icon: "▲", text: "Selling slower" };
+// Is the change on the 12 months before out of the ordinary? Measured against every year-on-year
+// change of the 12-month total since net buying took hold (m.turn): bigger than three in four of
+// them is unusual. key: "v" all holders, "x" without SWING.
+const UNUSUAL_Q = 0.75;
+function yearChange(m, key) {
+  const at = new Map(m.rolling12.map((p) => [p.i, p[key]]));
+  const start = m.turn ?? m.rolling12[0].i;
+  const past = m.rolling12.filter((p) => p.i - 12 >= start).map((p) => Math.abs(p[key] - at.get(p.i - 12))).sort((a, b) => a - b);
+  const v = at.get(m.complete) - at.get(m.complete - 12);
+  if (past.length < 24 || !Number.isFinite(v)) return null;
+  const usual = past[Math.floor(UNUSUAL_Q * past.length)];
+  const w = Math.abs(v) <= usual ? { icon: "●", text: "Ordinary change" }
+    : v > 0 ? { icon: "▲", text: "Unusual rise" } : { icon: "▼", text: "Unusual fall" };
+  return { v, usual, start, ...w };
 }
 
 function shareYearAgo(r) {
@@ -992,29 +1004,30 @@ function headline(m) {
   const top2 = buyers.slice(0, 2);
   // x: the same figures without SWING (Turkey), whose swings can move the headline on their own.
   const x = { r12: r12 - m.sumSwing(c - 11, c), prev12: prev12 - m.sumSwing(c - 23, c - 12), r3: r3 - m.sumSwing(c - 2, c) };
-  x.pace = x.r3 * 4;
-  return { c, r12, prev12, r3, pace: r3 * 4, x, buyers, sellers, top2,
+  return { c, r12, prev12, r3, x, buyers, sellers, top2,
     share: gross ? top2.reduce((a, y) => a + y.v, 0) / gross : 0 };
 }
 
 const pillClass = (w) => `pill ${w.icon === "▲" ? "up" : w.icon === "▼" ? "down" : ""}`;
 
-// The answer, first: 12-month net reported buying and the gauge's word, with the pace the word is
-// read from beside it. A small table splits each figure into Turkey's own change and the rest
-// (all holders = Turkey + without Turkey), so a reader sees at once whether one holder's swings make
-// the story, and why "without Turkey" can be the larger number. The trend chart sits beside it.
+// The answer, first: 12-month net reported buying, and whether its change on the 12 months before is
+// out of the ordinary. It gives no pace: the last 3 months scaled to a year (shown here until
+// 2026-12-25 as "Speeding up" / "Slowing") flipped every few months and said little about the next
+// 12. A small table splits each figure into Turkey's own change and the rest (all holders = Turkey +
+// without Turkey), so a reader sees at once whether one holder's swings make the story, and why
+// "without Turkey" can be the larger number. The trend chart sits beside it.
 function renderHero(m) {
   const k = headline(m);
-  const word = trendWord(k.r12, k.pace), wordX = trendWord(k.x.r12, k.x.pace);
+  const chg = yearChange(m, "v"), chgX = yearChange(m, "x");
   const row = (label, all, x) => h("tr", {}, h("th", { scope: "row" }, label),
     h("td", {}, signed(all)), h("td", { class: "sw" }, signed(all - x)), h("td", {}, signed(x)));
   put("hero",
     h("h2", { class: "hero-label", id: "gauge-h" }, `Net reported buying · 12 months to ${mLabel(k.c)}`),
     h("p", { class: "hero-value" }, signed(k.r12)),
-    h("p", { class: "hero-word" },
-      h("span", { class: pillClass(word) }, `${word.icon} ${word.text}`),
-      h("span", {}, `last 3 months at ${signed(k.pace)} a year`),
-      wordX.text !== word.text ? h("span", {}, `without ${SWING.name}: ${wordX.icon} ${wordX.text}`) : null),
+    chg ? h("p", { class: "hero-word" },
+      h("span", { class: pillClass(chg) }, `${chg.icon} ${chg.text}`),
+      h("span", {}, `unusual is over ${tonnes(chg.usual)} either way`),
+      chgX && chgX.text !== chg.text ? h("span", {}, `without ${SWING.name}: ${chgX.icon} ${chgX.text}`) : null) : null,
     h("table", { class: "hero-split" },
       h("caption", { class: "sr-only" }, `Net reported buying, tonnes: all holders, ${SWING.name}'s own change, and the rest without ${SWING.name}`),
       h("thead", {}, h("tr", {}, h("td", {}), h("th", { scope: "col" }, "All holders"), h("th", { scope: "col", class: "sw" }, SWING.name),
@@ -1022,7 +1035,7 @@ function renderHero(m) {
       h("tbody", {},
         row(`12 months to ${MONTH_ONLY.format(asDate(k.c))}`, k.r12, k.x.r12),
         row("12 months before", k.prev12, k.x.prev12),
-        row("3-month pace, a year", k.pace, k.x.pace))),
+        row("Change", k.r12 - k.prev12, k.x.r12 - k.x.prev12))),
     h("p", { class: "hero-asof" }, `${mRange(k.c - 11, k.c)} · ${m.active} active holders · IMF IRFCL`));
 }
 
@@ -1044,10 +1057,13 @@ function breadthStat(m) {
 const RUN_UTC_MIN = 6 * 60 + 23;
 const RUN_GRACE_H = 3;
 const STALE_CHECK_H = 30; // no check for this long: the tile turns red
+const CHIP_DAYS = 7; // a failed or missing day keeps the chip red this long; Quality counts them all
 const REVISIONS_MIN = 50; // figures tracked before the revisions tiles and chart are worth showing
 
-// A failed run emails the owner; a run that never starts sends nothing, so the header chip is the
-// one place a missed day shows. It counts both, and says how long ago the last check was.
+// A failed run emails the owner; a run that never starts sends nothing, so the header chip shows it.
+// The chip is about now: red while the last check failed or is overdue, and for CHIP_DAYS after a
+// failed or missed day. Each run reads the whole IMF series, so the next one makes up for a gap, and
+// a chip that stayed red for good would hide the next one. Quality keeps the full count.
 function checksInfo(runs, now = Date.now()) {
   if (!runs?.length) return null;
   const passed = runs.filter((x) => x.result === "pass").length;
@@ -1060,11 +1076,15 @@ function checksInfo(runs, now = Date.now()) {
   }
   const ageH = (now - lastT) / 3600000;
   const age = ageH < 1 ? "under an hour" : ageH < 48 ? `${Math.floor(ageH)} h` : `${Math.floor(ageH / 24)} days`;
-  const ok = passed === runs.length && !missed.length && ageH <= STALE_CHECK_H;
+  const since = now - CHIP_DAYS * DAY_MS;
+  const newMissed = missed.filter((t) => t >= since).length;
+  const newFailed = runs.filter((x) => x.result !== "pass" && Date.parse(x.run_at_utc) >= since).length;
+  const ok = lastRun.result === "pass" && !newMissed && !newFailed && ageH <= STALE_CHECK_H;
   // The reason the chip is red, most urgent first, long and short: the colour never stands alone.
   const why = ok ? null : lastRun.result !== "pass" ? ["Last check failed", "Failed"]
-    : missed.length ? [`${plural(missed.length, "day")} with no check`, `${missed.length} d missed`]
-    : ageH > STALE_CHECK_H ? [`No check for ${age}`, age] : [`${runs.length - passed} of ${runs.length} checks failed`, "Failed"];
+    : ageH > STALE_CHECK_H ? [`No check for ${age}`, age]
+    : newMissed ? [`${plural(newMissed, "day")} missed this week`, `${newMissed} d missed`]
+    : [`${plural(newFailed, "check")} failed this week`, "Failed"];
   return { runs: runs.length, passed, lastT, result: lastRun.result, hhmm: lastRun.run_at_utc.slice(11, 16), missed, ageH, age, ok, why };
 }
 
@@ -1081,8 +1101,8 @@ function renderHealth(c) {
   el.setAttribute("aria-label", label);
 }
 
-// The gauge's key numbers, in the order a decision reads them: pace, the latest month, the trigger,
-// then how much of the buying rests on two holders and how many are adding.
+// The gauge's key numbers, in the order a decision reads them: the last months, the trigger, then
+// how much of the buying rests on two holders (and what is left without them) and how many are adding.
 function renderKpis(m) {
   const k = headline(m);
   const last = m.months.get(k.c);
@@ -1090,7 +1110,7 @@ function renderKpis(m) {
     stat("Last 3 months", signed(k.r3), [`${mRange(k.c - 2, k.c)} · ${SWING.name} ${signed(k.r3 - k.x.r3)} of it`], tone(k.r3)),
     stat("Latest complete month", signed(last.net), [`${mLabel(k.c)} · ${last.contrib.slice(0, 2).map(({ d, c }) => `${d.name} ${signed(c)}`).join(", ")}`], tone(last.net)),
     triggerStat(m),
-    stat("Top two buyers' share", pct(k.share), [`of gross reported buying: ${k.top2.map((x) => x.d.name).join(" and ")}`,
+    stat("Top two buyers' share", pct(k.share), [`of gross buying: ${k.top2.map((x) => x.d.name).join(" and ")}. The rest net ${signed(k.r12 - k.top2.reduce((a, x) => a + x.v, 0))}`,
       h("div", { class: "meter", role: "img", "aria-label": `${pct(k.share)} share` }, h("span", { style: `width:${(k.share * 100).toFixed(1)}%` }))]),
     breadthStat(m));
 }
@@ -1107,7 +1127,7 @@ function renderRolling(m, r, years = 0) {
     points: pts12,
     alt: { points: pts12.map((p) => ({ i: p.i, v: p.x })), cls: "s2" },
     // Beside the gauge (1,100 px and up) the row is as tall as the gauge card anyway: the chart takes it.
-    height: (W) => (W < 640 ? 230 : matchMedia("(min-width: 1100px)").matches ? 400 : 330),
+    height: (W) => (W < 640 ? 230 : matchMedia("(min-width: 1100px)").matches ? 450 : 330),
     label: `Line chart of 12-month net reported central bank gold buying, ${mLabel(pts12[0].i)} to ${mLabel(pts12.at(-1).i)}, all holders and without ${SWING.name}. Latest ${signed(pts12.at(-1).v)}, ${signed(pts12.at(-1).x)} without ${SWING.name}.`,
     endLabel: (p) => signed(p.v),
     bands: m.turn ? [{ from: pts12[0].i, to: m.turn, label: "Net selling, led by European central banks" }] : [],
@@ -1333,12 +1353,24 @@ function seasonality(m) {
   return { y0, y1, top: season.reduce((a, b) => (b.v > a.v ? b : a)), low: season.reduce((a, b) => (b.v < a.v ? b : a)) };
 }
 
+// Which holders moved the 12-month total from the 12 months before, and what is left of the change
+// without the biggest of them: one holder's filings can be the whole rise.
+function movedText(m) {
+  const k = headline(m);
+  const by = m.holders.map((d) => ({ d, now: d.w12 ?? 0, was: d.p12 ?? 0 })).map((x) => ({ ...x, v: x.now - x.was }))
+    .filter((x) => Math.abs(x.v) >= 0.5).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  if (!by.length) return "";
+  const top = by[0];
+  return `Against the 12 months before, the total changed by ${signed(k.r12 - k.prev12)}; the biggest shifts were ${by.slice(0, 4).map((x) => `${x.d.name} ${signed(x.v)}`).join(", ")}. `
+    + `Without ${top.d.name} it would be ${signed(k.r12 - top.now)}, against ${signed(k.prev12 - top.was)} the year before.`;
+}
+
 function renderWho(m) {
   const sorted = m.byCountry.slice().sort((a, b) => b.v - a.v);
   const buyers = sorted.filter((x) => x.v >= 0.5).slice(0, 8);
   const sellers = sorted.filter((x) => x.v <= -0.5).slice(-5);
   const rows = [...buyers, ...sellers].map((x) => ({ name: x.d.name, v: x.v, d: x.d }));
-  $("who-sub").textContent = `${mRange(m.win.from, m.win.to)}, the 12 months every figure on the page uses: the ${buyers.length} biggest buyers and ${sellers.length} biggest sellers.`;
+  $("who-sub").textContent = `${mRange(m.win.from, m.win.to)}, the 12 months every figure on the page uses: the ${buyers.length} biggest buyers and ${sellers.length} biggest sellers. ${movedText(m)}`;
   hbarChart($("chart-who"), {
     rows,
     rowH: 26,
@@ -1350,8 +1382,8 @@ function renderWho(m) {
     ],
   });
   $("table-who").replaceChildren(tableDetails("Show all holders as a table",
-    table(`Change in reported holdings, ${mRange(m.win.from, m.win.to)}`, ["Holder", "12-month change", "Held now", "As of"],
-      sorted.filter((x) => Math.abs(x.v) >= 0.05).map((x) => [x.d.name, sv(x.v), tonnes(x.d.latest), mLabel(x.d.last)]),
+    table(`Change in reported holdings, ${mRange(m.win.from, m.win.to)}`, ["Holder", "12-month change", "12 months before", "Held now", "As of"],
+      sorted.filter((x) => Math.abs(x.v) >= 0.05 || Math.abs(x.d.p12 ?? 0) >= 0.05).map((x) => [x.d.name, sv(x.v), has(x.d.p12) ? sv(x.d.p12) : "–", tonnes(x.d.latest), mLabel(x.d.last)]),
       { scroll: true })));
 }
 
@@ -1640,8 +1672,8 @@ function renderNotes(m, r) {
       h("p", {}, `Countries report on different schedules: most file a month or two after it ends, some (the US among them) take longer. A month enters the totals once the holders responsible for ${pct(COVERAGE_MIN)} of the past year's reported buying and selling have filed it. Weighting by activity, not by size, means a large holder that never changes (such as the US) can't hold the totals back, while a busy trader (such as Turkey) can.`),
       pending.length ? h("p", {}, `Not counted yet: ${pending.join("; ")}.`) : null),
     topic(`Without ${SWING.name}`,
-      h("p", {}, `${SWING.name}'s reported gold swings more than anyone's${sw && totalA ? ` (${pct(sw.activity / totalA)} of all reported buying and selling over the past year${swRank === 1 ? ", the most of any holder" : ""})` : ""}, and its figure also moves with gold that Turkish banks place with the central bank and with swaps at home, not only with purchases and sales${sw?.maxSell ? ` (its biggest one-month fall: ${signed(sw.maxSell.c)} in ${mLabel(sw.maxSell.i)})` : ""}. One holder can then move the headline on its own, so the gauge, the pace and the trend also show the same months without ${SWING.name}'s changes. Same window, same rule for when a month counts; only ${SWING.name}'s monthly changes are taken out.`),
-      h("p", {}, `12 months to ${mLabel(k.c)}: ${signed(k.r12)} with ${SWING.name}, ${signed(k.x.r12)} without (${signed(k.prev12)} and ${signed(k.x.prev12)} the 12 months before). Last 3 months at a year's pace: ${signed(k.pace)} with, ${signed(k.x.pace)} without.`)),
+      h("p", {}, `${SWING.name}'s reported gold swings more than anyone's${sw && totalA ? ` (${pct(sw.activity / totalA)} of all reported buying and selling over the past year${swRank === 1 ? ", the most of any holder" : ""})` : ""}, and its figure also moves with gold that Turkish banks place with the central bank and with swaps at home, not only with purchases and sales${sw?.maxSell ? ` (its biggest one-month fall: ${signed(sw.maxSell.c)} in ${mLabel(sw.maxSell.i)})` : ""}. One holder can then move the headline on its own, so the gauge and the trend also show the same months without ${SWING.name}'s changes. Same window, same rule for when a month counts; only ${SWING.name}'s monthly changes are taken out.`),
+      h("p", {}, `12 months to ${mLabel(k.c)}: ${signed(k.r12)} with ${SWING.name}, ${signed(k.x.r12)} without (${signed(k.prev12)} and ${signed(k.x.prev12)} the 12 months before).`)),
     topic("What is covered",
       h("p", {}, `IMF IRFCL line 56, gold volume, for monetary authorities plus central government, so gold held by a finance ministry (the UK's Treasury, for example) counts. ${m.holders.length} holders, ${m.active} of them active (a filing in the last ${STALE_MONTHS} months), ${mLabel(m.first)} to ${mLabel(m.newest)}. The euro-area total is left out because its members and the ECB are already counted.`),
       h("p", {}, `Not in IRFCL, so not in any figure here: ${NOT_REPORTING.map(([n, t, k2]) => `${n} (${about(t)}, ${mLabel(idx(k2))})`).join(", ")}. Together ${about(missing)}${world ? `: added to the IMF's reporters, about ${pct(missing / (world + missing))} of the total` : ""}. Sizes as compiled by `,
@@ -1658,7 +1690,7 @@ function renderNotes(m, r) {
       h("p", {}, `A purchase is a month with an increase of at least ${BUY_T} t. “Started buying again” means a purchase in a holder's last 6 reported months after none in the 12 before; “stopped” means none in the last 6 after at least 3 in the 12 before.`),
       h("p", {}, `Breadth counts holders whose reported gold changed by at least ${BREADTH_T} t over the 12 months to each month, each holder from its own figures. Concentration is the two biggest buyers' share of gross buying (every holder with a 12-month increase, added up); it is left out where gross buying is under 25 t, since then any two buyers are nearly all of it.`)),
     topic("Updates and alerts",
-      h("p", {}, "When the daily job finds new or revised IMF figures, spike/changes.py compares them with the previous commit and records the difference in data/changes.json. It recomputes the headline gauge before and after, the same way this page does. If a month enters the totals, the gauge's word changes or one holder moves 20 t or more in a month (or a past month is revised by 10 t or more), it opens a GitHub issue assigned to the repo owner; GitHub sends the email.")),
+      h("p", {}, "When the daily job finds new or revised IMF figures, spike/changes.py compares them with the previous commit and records the difference in data/changes.json. It recomputes the headline gauge before and after, the same way this page does. If a month enters the totals, the 12-month total crosses your trigger (read as data/journal.json says) or one holder moves 20 t or more in a month (or a past month is revised by 10 t or more), it opens a GitHub issue assigned to the repo owner; GitHub sends the email.")),
     topic("Funds",
       h("p", {}, "The Funds panel is market data, not official reserves, and it comes from two other sources, loaded by your browser when the page opens: SPDR Gold Shares' historical archive (the GLD trust's tonnes of gold, daily) and the CFTC's Commitments of Traders report for COMEX gold (weekly). Neither is copied into this repo; the GLD archive's terms don't allow redistribution. If either source is down, only that chart is missing.")),
     topic("Mine production",
@@ -1675,9 +1707,12 @@ function renderNotes(m, r) {
     topic("Treasuries and reserve currencies",
       h("p", {}, "Foreign official holdings of US Treasuries come from the US Treasury's TIC “Major Foreign Holders” tables (monthly, US$ billions, attributed to the custodian's country, so Belgium and Luxembourg stand in for others). Treasury bonds and notes are counted at market value (bills at face value), so the total falls when bond prices fall, with no selling at all. Gold added over the same months is shown in tonnes and in dollars, each month's net change at that month's implied price. Reserve currency shares come from the IMF's COFER: the share of foreign exchange reserves whose currency is reported, so gold is not in them. A monthly job fetches both (scripts: spike/fetch_tic.py, spike/fetch_cofer.py; logs: data/fetch_log_tic.csv, data/fetch_log_cofer.csv), separate from the daily gold job.")),
     topic("Reported against the World Gold Council's estimate",
-      h("p", {}, "The WGC's Gold Demand Trends estimates total central bank buying each quarter, including purchases not reported by any country, from its own research and trade data. Its figures are typed into data/wgc_central_banks.json by hand from the report pages, each the latest revision found there. “Reported” is this page's sum of monthly net changes over the quarter; the undisclosed share is this page's comparison, one minus reported over estimated, not a WGC figure. It is left as a dash when reported buying is negative or above the estimate (Turkey's sales made a quarter negative; 2017's filings beat the estimate), and it takes in anything the two count differently, Turkey's swings included.")),
+      h("p", {}, "The WGC's Gold Demand Trends estimates total central bank buying each quarter, including purchases not reported by any country, from its own research and trade data. Its figures are typed into data/wgc_central_banks.json by hand from the report pages, each the latest revision found there. “Reported” is this page's sum of monthly net changes over the quarter. The share not in the IMF filings is this page's comparison, one minus reported over estimated, not a WGC figure. It is left as a dash when reported buying is negative or above the estimate (Turkey's sales made a quarter negative; 2017's filings beat the estimate), and it takes in anything the two count differently, Turkey's swings included, as well as holders that publish their gold but are missing from the file read here, such as Uzbekistan.")),
     topic("Reading the gauge",
-      h("p", {}, `“Speeding up” compares the last three months, scaled to a year (the pace beside the word), with the 12-month total; within 15% of it (or within 20 t, when the total is small) counts as steady. The table under it gives each figure without ${SWING.name} too; if the word would differ without ${SWING.name}, the line says so. Gold amounts are in tonnes (1 t ≈ 32,151 fine troy ounces), money in US dollars.`)),
+      h("p", {}, `The headline is a level, not a forecast. The label beside it says whether its change on the 12 months before is out of the ordinary: a rise or fall bigger than three in four of the year-on-year changes since net buying took hold is “unusual”, anything smaller is “ordinary”. The table under it gives each figure without ${SWING.name} too; if the label would differ without ${SWING.name}, the line says so.`),
+      h("p", {}, "Until 25 December 2026 that place said “Speeding up” or “Slowing”, from the last three months scaled to a year. The word changed in 71 of the 202 months after December 2009, and that pace was a worse guide to the next 12 months than the plain average of all the months before (out by 188 t on average against 88 t, tested from 2012), so it is gone from the page and the alerts."),
+      h("p", {}, "A rise in the filings can mean more buying or more reporting: the IMF figures can't tell the two apart. The Unreported section sets them against the World Gold Council's estimate, which can move the other way."),
+      h("p", {}, `Gold amounts are in tonnes (1 t ≈ 32,151 fine troy ounces), money in US dollars.`)),
   );
   foldSummary("method", `${$("notes").children.length} topics, from when a month counts to reading the gauge; sources, scripts and run logs`);
 }
@@ -1726,6 +1761,15 @@ function renderBreadth(m) {
 
 /* ---------- Updates (data/changes.json, written by spike/changes.py) ---------- */
 
+// Did this update take the 12-month total across the trigger? changes.py records both sides against
+// the trigger as it stood that day (gauge.*.line, from 2026-12-25; older entries don't have it).
+function crossed(e) {
+  const a = e.gauge?.after?.line, b = e.gauge?.before?.line;
+  if (!a || !b) return null;
+  const now = a.below >= a.months, was = b.below >= b.months;
+  return now === was ? null : now ? `below your trigger, ${signed(a.t)}` : `back above your trigger, ${signed(a.t)}`;
+}
+
 function renderUpdates(changes) {
   const list = (changes || []).slice().reverse();
   if (!list.length) {
@@ -1737,7 +1781,7 @@ function renderUpdates(changes) {
   const dayStr = (e) => DAY.format(Date.parse(`${e.date}T00:00:00Z`));
   foldSummary("updates", `${plural(list.length, "update")} since ${dayStr(list.at(-1))}, the latest on ${dayStr(list[0])}; an issue opens on big moves`);
   $("updates-sub").textContent = `Each time the daily job finds new or revised IMF figures, it records what changed. ${plural(list.length, "update")} since ${DAY.format(Date.parse(`${list.at(-1).date}T00:00:00Z`))}. `
-    + "It also opens a GitHub issue, which GitHub emails, when a month enters the totals, the direction changes, or a holder moves 20 t or more in a month.";
+    + "It also opens a GitHub issue, which GitHub emails, when a month enters the totals, the 12-month total crosses your trigger, or a holder moves 20 t or more in a month.";
   const item = (x) => {
     const when = mLabel(idx(x.month));
     if (x.kind === "revised") return h("li", {}, h("span", {}, `${nameOf(x.code)} · ${when}`), h("span", { class: "v" }, `revised ${tonnes(x.was)} → ${tonnes(x.t)}`));
@@ -1757,10 +1801,10 @@ function renderUpdates(changes) {
         e.counts.revised ? h("span", { class: "tag" }, `${e.counts.revised} revised`) : null,
         e.counts.gone ? h("span", { class: "tag" }, `${e.counts.gone} withdrawn`) : null,
         a && b && idx(a.complete) > idx(b.complete) ? h("span", { class: "tag accent" }, `${mLabel(idx(a.complete))} now in the totals`) : null,
-        a && b && a.word !== b.word ? h("span", { class: "tag accent" }, `${b.word} → ${a.word}`) : null),
+        crossed(e) ? h("span", { class: "tag accent" }, crossed(e)) : null),
       a && b ? h("p", { class: "update-gauge" },
         ...(Math.abs(a.r12 - b.r12) < 0.05 ? ["12-month net unchanged at ", sv(a.r12)] : [`12-month net ${signed(b.r12)} → `, sv(a.r12)]),
-        ` · totals through ${mLabel(idx(a.complete))} · ${a.word}`) : null,
+        ` · totals through ${mLabel(idx(a.complete))}`) : null,
       top.length ? h("ul", {}, top.map(item)) : null,
       shown.length > top.length || quiet ? h("p", { class: "update-more" },
         [shown.length > top.length ? `${plural(shown.length - top.length, "more change")}` : null,
@@ -1770,7 +1814,7 @@ function renderUpdates(changes) {
   // withdrawn, the gauge as it was) says the same thing as the next such day: a run of them is one line.
   const quiet = (e) => e.items.every((x) => x.kind === "new" && has(x.move) && Math.abs(x.move) < 0.05)
     && e.gauge?.after && e.gauge?.before && e.gauge.after.complete === e.gauge.before.complete
-    && e.gauge.after.word === e.gauge.before.word && Math.abs(e.gauge.after.r12 - e.gauge.before.r12) < 0.05;
+    && !crossed(e) && Math.abs(e.gauge.after.r12 - e.gauge.before.r12) < 0.05;
   const groups = [];
   for (const e of list) {
     const g = groups.at(-1);
@@ -1783,7 +1827,7 @@ function renderUpdates(changes) {
     const who = names.length > 4 ? `${names.slice(0, 4).join(", ")} and ${names.length - 4} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
     return h("article", { class: "list-card update quiet" },
       h("h3", {}, when),
-      h("p", { class: "update-gauge" }, `${es.length === 1 ? "Nothing moved" : `${plural(es.length, "update")}, nothing moved`}: ${who} filed the same figure as before. 12-month net unchanged at `, sv(a.r12), ` · ${a.word}`));
+      h("p", { class: "update-gauge" }, `${es.length === 1 ? "Nothing moved" : `${plural(es.length, "update")}, nothing moved`}: ${who} filed the same figure as before. 12-month net unchanged at `, sv(a.r12)));
   };
   const cards = groups.map((g) => (g.quiet ? quietCard(g) : card(g.entries[0])));
   const recent = cards.slice(0, 4), older = cards.slice(4);
@@ -2303,7 +2347,17 @@ function triggerStat(m) {
   ]);
 }
 
-function renderJournal(m, j) {
+// Gold's implied price a year after the 12-month total went below the line, each earlier time. The
+// run the data opens in (net selling since before 2000) never crossed the line, so it isn't a case.
+function afterCrossing(m, r, rule, runs) {
+  const price = new Map((r?.price || []).map((p) => [p.i, p.v]));
+  return runs.filter((x) => x.counts && x.from > m.rolling12[0].i).map((x) => {
+    const at = x.from + rule.months - 1, a = price.get(at), b = price.get(at + 12);
+    return { from: x.from, chg: a && b ? b / a - 1 : null };
+  });
+}
+
+function renderJournal(m, j, r) {
   const sec = $("journal");
   const rule = triggerRule();
   if (!j || !rule) { sec.hidden = true; return; }
@@ -2337,10 +2391,13 @@ function renderJournal(m, j) {
   $("journal-note").replaceChildren("To change the trigger or add an entry, edit ", h("a", { href: JOURNAL_EDIT }, "data/journal.json"),
     ` on GitHub: a date and a sentence per entry. "basis" picks the figure the line is read against ("without ${SWING.name}" or "all holders"), "months" how many months in a row below it count. `,
     triggerIsPlaceholder() ? "Once you set your own level, delete its line \"placeholder\": true." : null);
-  const cols = ["From", "To", "Months", "Lowest", ...(rule.months > 1 ? ["Counts"] : [])];
+  const after = afterCrossing(m, r, rule, runs), known = after.filter((x) => x.chg !== null), up = known.filter((x) => x.chg > 0).length;
+  if (known.length) $("journal-note").prepend(`The line is a prompt to look again, not a price signal: a year after the ${plural(known.length, "earlier drop")} below it, gold was higher ${up} of ${plural(known.length, "time")}. `);
+  const later = new Map(after.map((x) => [x.from, x.chg]));
+  const cols = ["From", "To", "Months", "Lowest", "Gold a year later", ...(rule.months > 1 ? ["Counts"] : [])];
   put("table-journal", runs.length ? tableDetails("Show the periods below the line as a table",
     table(`Periods when the 12-month net ${rule.basis} was below your trigger (${signed(t)})`, cols,
-      runs.slice().reverse().map((x) => [mLabel(x.from), x.to === now.i ? `${mLabel(x.to)} (now)` : mLabel(x.to), count(x.n), sv(x.low.v),
+      runs.slice().reverse().map((x) => [mLabel(x.from), x.to === now.i ? `${mLabel(x.to)} (now)` : mLabel(x.to), count(x.n), sv(x.low.v), has(later.get(x.from)) ? `${later.get(x.from) > 0 ? "+" : ""}${pct(later.get(x.from))}` : "–",
         ...(rule.months > 1 ? [x.counts ? "yes" : "too short"] : [])]))) : null);
 }
 
@@ -2598,23 +2655,36 @@ function renderUnreported(m, wgc) {
   for (const x of ys) { const yr = m.years.find((z) => z.i === x.y && !z.partial); x.rep = yr ? yr.v : null; }
   const both = qs.filter((x) => x.rep !== null), latest = both.at(-1), last4 = both.slice(-4);
   const sumW = (a) => a.reduce((t, x) => t + x.v, 0), sumR = (a) => a.reduce((t, x) => t + x.rep, 0);
-  // The undisclosed share only means something when reported buying lies between zero and the
+  // The share not in the filings only means something when reported buying lies between zero and the
   // estimate. Turkey's sales made it −70 t in Q1 2026 (a "222%" share) and 2017's filings beat the
   // estimate (a "0%" that was really −27%): those show a dash.
   const share = (w, rp) => (w > 0 && rp >= 0 && rp <= w ? 1 - rp / w : null);
   const hidden = (w, rp) => { const u = share(w, rp); return u === null ? "–" : pct(u); };
   const latestY = ys.filter((x) => x.rep !== null).at(-1);
-  $("unreported-sub").textContent = "The WGC's estimate of all central bank buying, including purchases no country reports, against what reaches the IMF."
-    + (last4.length ? ` Last ${plural(last4.length, "quarter")}: ${signed(sumW(last4))} estimated, ${signed(sumR(last4))} reported.` : "");
+  // Do the two at least agree on direction? The last four quarters against the four before, and
+  // each year against the one before it.
+  const prev4 = both.slice(-8, -4);
+  let against = "";
+  if (last4.length === 4 && prev4.length === 4 && sumW(prev4) > 0 && sumR(prev4) > 0) {
+    const f = sumR(last4) / sumR(prev4) - 1, w = sumW(last4) / sumW(prev4) - 1;
+    const move = (v) => (Math.abs(v) < 0.005 ? "unchanged" : `${v > 0 ? "up" : "down"} ${pct(Math.abs(v))}`);
+    const split = f > 0.005 && w < -0.005 ? ", so the rise in the filings may be more reporting, not more buying"
+      : f < -0.005 && w > 0.005 ? ", so the fall in the filings may be less reporting, not less buying" : "";
+    against = ` Against the 4 quarters before, the filings are ${move(f)} and the estimate is ${move(w)}${split}.`;
+  }
+  const yPairs = ys.filter((x) => x.rep !== null).map((x, k, a) => (k && a[k - 1].y === x.y - 1 ? (x.v > a[k - 1].v) === (x.rep > a[k - 1].rep) : null)).filter((x) => x !== null);
+  const agree = yPairs.length >= 5 ? ` Year to year the two moved the same way in ${yPairs.filter(Boolean).length} of ${yPairs.length} years.` : "";
+  $("unreported-sub").textContent = "The WGC's estimate of all central bank buying, including purchases no country reports, against the IMF filings read here."
+    + (last4.length ? ` Last ${plural(last4.length, "quarter")}: ${signed(sumW(last4))} estimated, ${signed(sumR(last4))} reported.${against}` : "");
   foldSummary("unreported", last4.length
     ? `Last ${plural(last4.length, "quarter")}: WGC estimate ${signed(sumW(last4))}, reported ${signed(sumR(last4))}`
-      + (share(sumW(last4), sumR(last4)) !== null ? `, so ${hidden(sumW(last4), sumR(last4))} not in any country's filing` : "")
+      + (share(sumW(last4), sumR(last4)) !== null ? `, so ${hidden(sumW(last4), sumR(last4))} not in the IMF filings` : "")
     : "The WGC's estimate of all central bank buying against what is reported");
   put("unreported-stats",
     latest ? dstat(`WGC estimate, ${qName(latest.q)}`, signed(latest.v), `from the ${latest.from} report`) : null,
     latest ? dstat(`Reported to the IMF, ${qName(latest.q)}`, signed(latest.rep), "this page's count") : null,
-    latest ? dstat("Not disclosed by country", hidden(latest.v, latest.rep), `${qName(latest.q)} · ${hidden(sumW(last4), sumR(last4))} over the last ${last4.length} quarters`) : null,
-    latestY ? dstat(`${latestY.y}, whole year`, `${signed(latestY.v)} vs ${signed(latestY.rep)}`, `WGC estimate vs reported · ${hidden(latestY.v, latestY.rep)} undisclosed`) : null);
+    latest ? dstat("Not in the IMF filings", hidden(latest.v, latest.rep), `${qName(latest.q)} · ${hidden(sumW(last4), sumR(last4))} over the last ${last4.length} quarters`) : null,
+    latestY ? dstat(`${latestY.y}, whole year`, `${signed(latestY.v)} vs ${signed(latestY.rep)}`, `WGC estimate vs reported · ${hidden(latestY.v, latestY.rep)} not in the filings`) : null);
   if (qs.length >= 4) {
     const series = [
       { name: "WGC estimate, all buying", cls: "s2", points: qs.map((x) => ({ i: x.i, v: x.v, q: x.q })) },
@@ -2624,7 +2694,7 @@ function renderUnreported(m, wgc) {
     multiLineChart($("chart-unreported"), {
       series, height: (W) => (W >= 500 ? 200 : 180), tipTitle: (p) => qName(p.q),
       label: `Line chart of quarterly central bank gold buying, World Gold Council estimate against the IMF-reported total, ${qName(qs[0].q)} to ${qName(qs.at(-1).q)}.`,
-      tipExtra: (k) => (qs[k].rep !== null ? [{ value: hidden(qs[k].v, qs[k].rep), label: "not disclosed by country" }] : [{ value: "–", label: "quarter not yet complete in the IMF data" }]),
+      tipExtra: (k) => (qs[k].rep !== null ? [{ value: hidden(qs[k].v, qs[k].rep), label: "not in the IMF filings" }] : [{ value: "–", label: "quarter not yet complete in the IMF data" }]),
     });
   } else emptyChart($("chart-unreported"));
   // The Overview's caveat gets the measured gap instead of a typed-in number that would go stale. It
@@ -2634,16 +2704,16 @@ function renderUnreported(m, wgc) {
     const W = sumW(last4), R = sumR(last4), u = share(W, R);
     const sw = m.sumSwing(last4[0].i - 2, latest.i);
     $("caveat-text").textContent = `This page's comparison, not a WGC figure: the World Gold Council estimates central banks bought ${signed(W)} in the ${plural(last4.length, "quarter")} to ${qName(latest.q)}; IMF filings show ${signed(R)} (${SWING.name} ${signed(sw)} of that)`
-      + `${u !== null ? `, so about ${pct(u)} is in no country's filing` : ""}. Read these figures for direction and pace.`;
+      + `${u !== null ? `, so about ${pct(u)} isn't in them` : ""}.${against}`;
   }
-  $("unreported-note").replaceChildren(`Typed in by hand from the WGC's Gold Demand Trends${wgc.entered ? `, last on ${DAY.format(dayOf(wgc.entered))}` : ""}; it revises past quarters, sometimes by a lot. `
-    + "“Not disclosed” is this page's comparison, one minus reported over estimated; a dash means reported buying was negative or above the estimate, so a share would mean nothing. Edit ",
+  $("unreported-note").replaceChildren(`Typed in by hand from the WGC's Gold Demand Trends${wgc.entered ? `, last on ${DAY.format(dayOf(wgc.entered))}` : ""}; it revises past quarters, sometimes by a lot.${agree} `
+    + "“Not in the IMF filings” is this page's comparison, one minus reported over estimated; a dash means reported buying was negative or above the estimate, so a share would mean nothing. Edit ",
     h("a", { href: "https://github.com/Vasuki8/gold-tracker/edit/main/data/wgc_central_banks.json" }, "data/wgc_central_banks.json"), " after each quarterly report.");
   const row = (x, name) => [name, signed(x.v), x.rep === null ? "–" : signed(x.rep), x.rep === null ? "–" : hidden(x.v, x.rep), x.from];
   put("table-unreported",
-    qs.length ? tableDetails("Show quarters as a table", table("Quarterly central bank buying: WGC estimate vs reported to the IMF, tonnes", ["Quarter", "WGC estimate", "Reported", "Not disclosed", "WGC figure from"],
+    qs.length ? tableDetails("Show quarters as a table", table("Quarterly central bank buying: WGC estimate vs reported to the IMF, tonnes", ["Quarter", "WGC estimate", "Reported", "Not in filings", "WGC figure from"],
       qs.slice().reverse().map((x) => row(x, qName(x.q))), { scroll: true })) : null,
-    ys.length ? tableDetails("Show years as a table", table("Yearly central bank buying: WGC estimate vs reported to the IMF, tonnes", ["Year", "WGC estimate", "Reported", "Not disclosed", "WGC figure from"],
+    ys.length ? tableDetails("Show years as a table", table("Yearly central bank buying: WGC estimate vs reported to the IMF, tonnes", ["Year", "WGC estimate", "Reported", "Not in filings", "WGC figure from"],
       ys.slice().reverse().map((x) => row(x, String(x.y))))) : null);
 }
 
@@ -2687,7 +2757,7 @@ async function main() {
   renderHealth(checksInfo(log));
   renderRolling(m, r);
   wireTrendRange(m, r);
-  renderJournal(m, journal);
+  renderJournal(m, journal, r);
   renderUnreported(m, wgc);
   renderYears(m);
   renderMonthly(m);
